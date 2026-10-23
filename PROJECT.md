@@ -284,6 +284,30 @@ A model **adds value** if, on validation, its Brier score at k = 20 beats B2 wit
 
 Every trial (event × model × setting × period) is appended to `trials_log.csv`.
 
+### 7.4 Phase 9 protocol: Test A and Test B (written 2026-10-23, before any Test A code or run)
+
+Owner decisions taken after validation (Phases 6 and 8) and **before Test A**:
+
+1. **Models as fitted on development (2016–2022).** No refit on development + validation. Every model is fitted on all development landmarks, exactly as in the Phase 6 validation run and the Phase 8 overlay. The same fits serve Test A and Test B. The IPCW censoring curve G is the Kaplan-Meier curve of the development training set (`frozen.yaml`: `kaplan_meier_on_training`).
+2. **Secondary overlay comparison added:** R3 with the exclusion score from the **Phase 6 selected E2 model** (discrete-time hazard, P(E2 by 20)) vs R1, under the same rule as the primary comparison. It is labelled *chosen after seeing validation* (the Phase 8 descriptive lead). The primary comparison stays R3 (E1 stratified Cox) vs R1.
+
+Test sets *(fixed now)*:
+
+- **Test A:** landmarks dated from the 21st trading day of 2025 (20-bar embargo, as for validation) through the trading day 20 bars before the data end (2026-10-21). Every 20-bar window therefore lies inside the copied data. Without this cut, the last landmarks would be censored by the end of the data, which training never sees, and IPCW with the development G would be biased. Run **once**. Already seen by the sibling project (different target) — a secondary test (§7.1).
+- **Test B:** landmarks dated from the 21st trading day on or after 2026-10-22 through 2027-04-30, on new SIP data downloaded and cleaned with the ported pipeline (`download.py`, `quality.clean_panel`, universe, features) into its own folder under `data/derived/`. Evaluated once, on or after 2027-05-31. The same landmark rules apply: ≥ 80 prior bars, and windows inside the data.
+
+What is reported, per test set:
+
+- **Survival (§7.2, §7.3):**
+  - All models of the validation run: B0, B1, B2 raw and recalibrated, level 1 raw and recalibrated, both level-2 candidates.
+  - **Decision per event:** the Phase 6 selected model (E1 stratified Cox, primary; E2 discrete-time hazard, secondary) vs B2 (recalibrated). It adds value if the Brier-at-20 difference has a 95% month-block CI entirely below 0 **and** the calibration slope lies in [0.8, 1.2].
+  - **H1 (§1)** requires the improvement on validation **and** on the forward test (Test B). For E1, validation already failed the slope band (Phase 6), so H1 cannot be confirmed for E1 whatever the tests show. They are still run and reported as written.
+- **Overlay (§8.1 unchanged):** trades, per-day weights, metrics, 20-sleeve book, paired month-block CIs, 3% cost (1% / 5% sensitivity).
+  - **Primary:** R3 (E1 Cox) vs R1.
+  - **Secondary:** R3 (E2 discrete-time hazard) vs R1.
+  - Descriptive: R3 with B2's P(E1), and the R2 variants vs R0.
+- **Logging:** every model × event and rule × source is a trial in `trials_log.csv` (phase 9, period `test_a_2025_2026` / `test_b_2026_2027`). Outputs go to `results/test_a/` and `results/test_b/`. Code and tests are committed before each run, and each runs at a clean tree.
+
 ---
 
 ## 8. Risk overlay (risk reduction, not profitability)

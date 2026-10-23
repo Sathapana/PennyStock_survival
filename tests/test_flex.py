@@ -67,6 +67,18 @@ def test_rsf_contract_and_interaction():
     assert brier20(rsf, train, test) < brier20(cox, train, test) - 0.002
 
 
+def test_extra_trees_variant_contract():
+    frame, _ = synthetic_landmarks(n=4000, seed=12)
+    extra = RandomSurvivalForestModel(
+        H, n_estimators=30, min_samples_leaf=50, estimator="extra"
+    ).fit(frame)
+    assert extra.name == "L3_extra"
+    assert type(extra.model).__name__ == "ExtraSurvivalTrees"
+    check_contract(extra, frame.iloc[:300].set_axis(frame.index[:300] + 9))
+    with pytest.raises(ValueError):
+        RandomSurvivalForestModel(H, estimator="gbm")
+
+
 def test_rsf_subsample_is_capped():
     frame, _ = synthetic_landmarks(n=3000)
     rsf = RandomSurvivalForestModel(H, n_estimators=10, max_rows=1000).fit(frame)

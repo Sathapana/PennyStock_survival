@@ -40,6 +40,7 @@ TIE = 1e-5
 SEEDS = (0, 1, 2)
 KINDS = ("rsf", "deepsurv", "wtte")
 NAMES = {"rsf": "L3_rsf", "deepsurv": "L4_deepsurv", "wtte": "L4_wtte"}
+LEVEL3_EXTRA = "L3_extra"  # ExtraSurvivalTrees variant of level 3 (notebook option)
 GRIDS = {  # simpler configurations first (tie-breaking order)
     "rsf": [
         {"min_samples_leaf": leaf, "max_features": feat}
@@ -454,7 +455,7 @@ def compare(run: dict, horizon: int, label: str, reference_l2: str) -> pd.DataFr
 def phase7_trials(summary, period: str, setting: dict) -> list[dict]:
     from penny_hazard.models import trial_rows
 
-    phase7 = summary[summary["model"].isin(NAMES.values())]
+    phase7 = summary[summary["model"].isin([*NAMES.values(), LEVEL3_EXTRA])]
     return trial_rows(phase7, period, setting, phase=7)
 
 

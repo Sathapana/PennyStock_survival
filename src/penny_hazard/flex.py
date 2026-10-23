@@ -69,10 +69,18 @@ def monotone(f: np.ndarray) -> np.ndarray:
 # --------------------------------------------------------------------------- RSF
 
 
-class RandomSurvivalForestModel:
-    """Random survival forest on the preprocessed 22 features (<= 50k landmarks)."""
+FORESTS = {  # estimator option -> (scikit-survival class, model name)
+    "rsf": ("RandomSurvivalForest", "L3_rsf"),
+    "extra": ("ExtraSurvivalTrees", "L3_extra"),
+}
 
-    name = "L3_rsf"
+
+class RandomSurvivalForestModel:
+    """Random survival forest on the preprocessed 22 features (<= 50k landmarks).
+
+    estimator "rsf": scikit-survival RandomSurvivalForest (every split point tried);
+    "extra": ExtraSurvivalTrees (one random split point per feature: a cheaper split
+    search, with the same log-rank criterion and leaf estimates)."""
 
     def __init__(
         self,
@@ -83,7 +91,12 @@ class RandomSurvivalForestModel:
         max_rows: int = 50_000,
         seed: int = 0,
         n_jobs: int = 8,
+        estimator: str = "rsf",
     ):
+        if estimator not in FORESTS:
+            raise ValueError(f"estimator must be one of {sorted(FORESTS)}")
+        self.estimator = estimator
+        self.name = FORESTS[estimator][1]
         self.horizon = horizon
         self.params = {
             "min_samples_leaf": min_samples_leaf,
@@ -93,7 +106,7 @@ class RandomSurvivalForestModel:
         self.max_rows, self.seed, self.n_jobs = max_rows, seed, n_jobs
 
     def fit(self, train: pd.DataFrame, g=None, monitor=None):
-        from sksurv.ensemble import RandomSurvivalForest
+        from sksurv import ensemble
         from sksurv.util import Surv
 
         self.pre = Preprocessor(CONTINUOUS, BINARY_FEATURES).fit(train)
@@ -104,7 +117,8 @@ class RandomSurvivalForestModel:
         sub = train.iloc[rows]
         x = self.pre.transform(sub).to_numpy(np.float32)
         y = Surv.from_arrays(sub["event"].to_numpy(bool), sub["time"].to_numpy(float))
-        self.model = RandomSurvivalForest(
+        forest = getattr(ensemble, FORESTS[self.estimator][0])
+        self.model = forest(
             **self.params, n_jobs=self.n_jobs, random_state=self.seed
         ).fit(x, y)
         self.columns = list(self.pre.transform(sub.iloc[:1]).columns)

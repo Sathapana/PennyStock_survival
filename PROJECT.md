@@ -308,6 +308,10 @@ What is reported, per test set:
   - Descriptive: R3 with B2's P(E1), and the R2 variants vs R0.
 - **Logging:** every model × event and rule × source is a trial in `trials_log.csv` (phase 9, period `test_a_2025_2026` / `test_b_2026_2027`). Outputs go to `results/test_a/` and `results/test_b/`. Code and tests are committed before each run, and each runs at a clean tree.
 
+**Test A result (run once at `ccc55ec`, 102,248 landmarks 2025-02-03 → 2026-09-23, trials 45–68; full tables in `REPORT.md` §3, outputs `results/test_a/`):**
+- **Survival.** E1, selected stratified Cox vs B2: Δ −0.00065 [−0.00127, +0.00005], slope 0.64 → **does not add value**. E2, selected discrete-time hazard: Δ −0.00645 [−0.01011, −0.00292], slope 1.09 → **adds value** (replicates validation).
+- **Overlay.** Primary R3 (E1 Cox) vs R1: ΔCVaR −0.06 pt [−0.51, +0.36] → **does not work**. Secondary R3 (E2 discrete-time hazard) vs R1: ΔCVaR +3.01 pt [+2.40, +3.75], Δmean +0.42 pt [+0.15, +0.66] → **works**.
+
 ---
 
 ## 8. Risk overlay (risk reduction, not profitability)

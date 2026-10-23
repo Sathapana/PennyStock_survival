@@ -2,13 +2,18 @@
 
 > Progress log so a future session can resume without the original conversation.
 > Specification: `PROJECT.md` · Design experiments: `PROBLEMATICS.md` · Copied data: `PROVENANCE.md`
-> Last updated: 2026-10-23
+> Last updated: 2026-10-24
 
 ## Current State
 
 **What this is:** Survival-analysis study of crash timing in the sibling project's point-in-time universe of volatile US small caps. Core question: does anything beat a volatility-forecast random-walk baseline (B2)? "Done" = Phase 9 report written, positive or negative.
 
-**▶ Next step:** Phase 9 — implement and run **Test A once** per the protocol in `PROJECT.md` §7.4 (committed before any Test A code): models as fitted on development (no refit); Test A landmarks from the 21st trading day of 2025 to 20 bars before the data end (full windows only); survival decision per event (§7.3) + overlay (primary R3 E1 Cox vs R1, secondary R3 E2 discrete-time hazard vs R1). Then Test B (download forward data, evaluate ≥ 2027-05-31) and `REPORT.md`.
+**▶ Next step:** wait for **Test B** — forward landmarks 2026-10-22 → 2027-04-30, evaluated **once on or after 2027-05-31** (`PROJECT.md` §7.4). To prepare before then: implement the forward-data step (SIP download with the ported `download.py`, `quality.clean_panel`, universe and features into `data/derived/test_b/`, provenance with SHA-256), then wire `holdout.build_test_frames("test_b")` (it currently raises `NotImplementedError`). Optional meanwhile: Phase 7 as a Google Colab notebook. After Test B: update `REPORT.md` (status → final).
+
+**Done & verified (Phase 9 part 1, 2026-10-24):**
+- `holdout.py` (Test A split: from the 21st trading day of 2025 to 20 bars before the data end; run-once guard per part), `overlay.py` made period-generic with the secondary E2 decision; tests (170 pass). Code committed before the run (`ccc55ec`).
+- **Test A, run once** (102,248 landmarks, 2025-02-03 → 2026-09-23; trials 45–68): E1 selected Cox Δ −0.00065 [−0.00127, +0.00005], slope 0.64 → **no**; E2 discrete-time hazard Δ −0.00645 [−0.01011, −0.00292], slope 1.09 → **yes** (replicates validation). Overlay primary (E1 exclusion) **does not work** (ΔCVaR −0.06 pt [−0.51, +0.36]); secondary (E2 exclusion, chosen after validation) **works** (ΔCVaR +3.01 pt [+2.40, +3.75], Δmean +0.42 pt [+0.15, +0.66]).
+- `REPORT.md` written (interim final; Test B pending): E1 → H0 stands (volatility-scaled crash = volatility question); E2 → features add value, replicated once; overlay = risk reduction only (every book loses money). Caveats: Test A not clean (sibling), E2 gain vs *raw* B2 only ≈ −0.0013 on Test A, calibration level drift (E2 rate 24% → 28% → 37%), Test B power (SE ≈ 0.0007 E1, 0.0015–0.0036 E2).
 
 **Owner decisions for Phase 9 (2026-10-23, before Test A; recorded in `PROJECT.md` §7.4):** (1) use the models **as fitted on development (2016–2022)** — no refit on development + validation; (2) **add the E2-based exclusion** (R3 with the Phase 6 E2 discrete-time hazard) vs R1 as a **secondary** pre-registered overlay comparison on Test A and Test B, labelled as chosen after seeing validation.
 
@@ -82,9 +87,9 @@
 - Design questions are settled only by `PROBLEMATICS.md` experiments with rules written first.
 
 **Where things live:**
-- Spec `PROJECT.md` · problems `PROBLEMATICS.md` · data record `provenance.json` · inherited pipeline config `config/pipeline.yaml` · frozen config `config/frozen.yaml` · design runs `design_log.csv` + `results/design/` · model trials `trials_log.csv` (trials 1–44; 13–16 invalid).
+- Spec `PROJECT.md` · problems `PROBLEMATICS.md` · data record `provenance.json` · inherited pipeline config `config/pipeline.yaml` · frozen config `config/frozen.yaml` · design runs `design_log.csv` + `results/design/` · model trials `trials_log.csv` (trials 1–68; 13–16 invalid).
 - Derived outputs (git-ignored, reproducible): `data/derived/universe.parquet`, `features.parquet` (22 features), `landmarks_h20.parquet`, `event_counts.csv`, `midcap_sample/n1500/` (P6 download), `midcap/` (raw downloads, cleaned download panel, mid-cap universe, mid-cap and penny landmarks with E1/E2/E2b/E3).
-- Committed results: `results/design/` (P1–P7), `results/km/` (Phase 4), `results/baselines/` (Phase 5: `wf_summary.csv`, `wf_by_year.csv`, `wf_fits.csv`, `reliability.csv`, reliability plots); `results/models/` (Phase 6: `ph_check.*`, `develop_summary.csv`, `validation_summary.csv`, `validation_coefficients.csv`); `results/overlay/` (Phase 8: summary, differences, decision, daily book + plot); `trials_log.csv`.
+- Committed results: `results/design/` (P1–P7), `results/km/` (Phase 4), `results/baselines/` (Phase 5: `wf_summary.csv`, `wf_by_year.csv`, `wf_fits.csv`, `reliability.csv`, reliability plots); `results/models/` (Phase 6: `ph_check.*`, `develop_summary.csv`, `validation_summary.csv`, `validation_coefficients.csv`); `results/overlay/` (Phase 8: summary, differences, decision, daily book + plot); `results/test_a/` (Phase 9: survival + overlay); `REPORT.md`; `trials_log.csv`.
 - Verify state: `git log --oneline`, `uv run pytest`, `uv run python -m penny_hazard.provenance verify`.
 
 ---
@@ -140,9 +145,12 @@ Each phase has an exit criterion. Do not start a phase before the previous one's
 - [x] Protocol `PROJECT.md` §8.1, `overlay.py` + tests, run once on validation (`d99843c`)
 - **Exit:** R3 vs R1 reported with CIs ✅ (does not work; E2-based exclusion is a descriptive lead)
 
-### Phase 9 — Tests and report
-- [ ] Test A once; Test B once (≥ 2027-05-31); `REPORT.md`
-- **Exit:** report written, positive or negative
+### Phase 9 — Tests and report (Test B pending)
+- [x] Protocol `PROJECT.md` §7.4 (`02f3737`), Test A runner + tests (`ccc55ec`)
+- [x] Test A once (trials 45–68)
+- [x] `REPORT.md` (interim final)
+- [ ] Test B: forward-data step, then run once on or after 2027-05-31; finalize `REPORT.md`
+- **Exit:** report written, positive or negative ✅ (interim; final after Test B)
 
 ---
 
@@ -162,3 +170,6 @@ Each phase has an exit criterion. Do not start a phase before the previous one's
 - Phase 6 completed: PH violated for both events → σ-stratified Cox; row-order bug in stratified Cox predictions found on development and fixed (invalid trials 13–16 kept); validation run once: E1 (primary) does not add value (selected Cox fails the slope band, 0.75), E2 adds value (discrete-time hazard, Δ −0.0039, slope 0.97). Trials 13–36.
 - Phase 7: `APPROACHES.md` written and committed before any code (`bb78f0f`, pushed); code + tests (`410b92b`, 161 tests). Step 0 stopped after 35 min inside the first RSF timing fit; owner deferred Phase 7 to a later Google Colab notebook. Next: Phase 8.
 - Phase 8 completed: protocol §8.1 committed first; overlay run once on validation (trials 37–44). Pre-registered R3 (E1 Cox exclusion) vs R1: no effect (ΔCVaR −0.08 pt, CI includes 0; Δmean < 0). Descriptive: E2-model exclusion cuts tail risk (CVaR +2.7 pt). Next: Phase 9 (decisions before Test A).
+
+### 2026-10-24
+- Phase 9: owner decisions recorded before Test A (no refit; secondary E2 overlay comparison), protocol §7.4 pushed (`02f3737`). Test A code committed (`ccc55ec`), Test A run once (trials 45–68): E1 no, E2 yes (replicated); overlay primary no, secondary yes. `REPORT.md` written (interim). Next: Test B (≥ 2027-05-31).

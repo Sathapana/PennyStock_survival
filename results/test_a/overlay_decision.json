@@ -1,0 +1,39 @@
+{
+  "commit": "ccc55ecc1b1ed55b15d8c90e762abe11184843d0",
+  "comparison": "R3|cox_E1 vs R1",
+  "cost": 0.03,
+  "works": false,
+  "cvar_diff": -0.0006379036128968396,
+  "cvar_diff_ci": [
+    -0.005066982995038658,
+    0.003610221714156786
+  ],
+  "mean_diff": 0.00018288083375500586,
+  "mean_diff_ci": [
+    -0.0012771026098073236,
+    0.0016437880475275452
+  ],
+  "trades": 102248,
+  "days": 412,
+  "short_trades": 100,
+  "brier_check": {
+    "B2_recal": 0.060979501568317634,
+    "L2_cox_strat": 0.060327635584558274,
+    "L2_dth": 0.20834759044223372
+  },
+  "secondary": {
+    "comparison": "R3|dth_E2 vs R1",
+    "chosen_after_validation": true,
+    "works": true,
+    "cvar_diff": 0.03010031267265134,
+    "cvar_diff_ci": [
+      0.023958458015450174,
+      0.03745372680877441
+    ],
+    "mean_diff": 0.0042046078667500875,
+    "mean_diff_ci": [
+      0.0015487646411181332,
+      0.0065738818713095585
+    ]
+  }
+}

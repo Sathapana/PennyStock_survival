@@ -42,13 +42,20 @@ def simulate_drawdown_table(
     z_step: float = 0.01,
     seed: int = 0,
     chunk: int = 250_000,
+    df: float | None = None,
 ) -> DrawdownTable:
+    """Unit-variance steps: N(0, 1), or Student-t with `df` degrees of freedom scaled
+    to variance 1 (so sigma_hat keeps its meaning; level 1 of the ladder)."""
     rng = np.random.default_rng(seed)
     z = np.arange(0, z_max + z_step / 2, z_step)
     counts = np.zeros((len(z), horizon))
     for start in range(0, n_paths, chunk):
         n = min(chunk, n_paths - start)
-        level = np.cumsum(rng.standard_normal((n, horizon)), axis=1)
+        if df is None:
+            steps = rng.standard_normal((n, horizon))
+        else:
+            steps = rng.standard_t(df, (n, horizon)) * np.sqrt((df - 2) / df)
+        level = np.cumsum(steps, axis=1)
         previous_peak = np.maximum.accumulate(
             np.column_stack([np.zeros(n), level[:, :-1]]), axis=1
         )
@@ -114,3 +121,145 @@ class HAR:
 
     def predict_sigma(self, frame: pd.DataFrame) -> np.ndarray:
         return np.sqrt(np.exp(self.design(frame) @ self.coef) * self.smearing)
+
+
+# --------------------------------------------------------------------------- models
+# Every baseline has fit(train, g) and predict(frame) -> F, F[:, k-1] = P(event by k).
+# Frames carry: time, event, sigma, threshold (log drop that defines the event),
+# HAR inputs (log_rv1, log_rv5, log_rv22), fwd_var (training target) and ret_1_z.
+
+
+def _logit(p: np.ndarray) -> np.ndarray:
+    p = np.clip(p, 1e-9, 1 - 1e-9)
+    return np.log(p / (1 - p))
+
+
+class KaplanMeierBaseline:
+    """B0: the training Kaplan-Meier curve, the same for every landmark."""
+
+    name = "B0_km"
+
+    def __init__(self, horizon: int):
+        self.horizon = horizon
+
+    def fit(self, train: pd.DataFrame, g=None) -> "KaplanMeierBaseline":
+        from penny_hazard.km import kaplan_meier
+
+        surv = kaplan_meier(train["time"], train["event"], self.horizon)
+        self.incidence = 1 - surv[1:]
+        return self
+
+    def predict(self, frame: pd.DataFrame) -> np.ndarray:
+        return np.tile(self.incidence, (len(frame), 1))
+
+
+class CoxSigma:
+    """B1: Cox proportional hazards on log sigma_t (Efron ties)."""
+
+    name = "B1_cox_sigma"
+
+    def __init__(self, horizon: int):
+        self.horizon = horizon
+
+    def fit(self, train: pd.DataFrame, g=None) -> "CoxSigma":
+        from lifelines import CoxPHFitter
+
+        data = pd.DataFrame(
+            {
+                "T": train["time"].to_numpy(),
+                "E": train["event"].to_numpy(),
+                "log_sigma": np.log(train["sigma"].to_numpy()),
+            }
+        )
+        self.model = CoxPHFitter().fit(data, "T", "E")
+        self.coef = float(self.model.params_["log_sigma"])
+        return self
+
+    def predict(self, frame: pd.DataFrame) -> np.ndarray:
+        x = pd.DataFrame({"log_sigma": np.log(frame["sigma"].to_numpy())})
+        surv = self.model.predict_survival_function(
+            x, times=np.arange(1, self.horizon + 1)
+        )
+        return 1 - surv.to_numpy().T
+
+
+def fit_student_t_df(z: np.ndarray, sample: int = 50_000, seed: int = 0) -> float:
+    """Degrees of freedom of a Student-t (location 0, free scale) fitted to z."""
+    from scipy import stats
+
+    z = np.asarray(z, dtype=float)
+    z = z[np.isfinite(z)]
+    if len(z) > sample:
+        z = np.random.default_rng(seed).choice(z, sample, replace=False)
+    df, _, _ = stats.t.fit(z, floc=0)
+    return float(max(df, 2.1))
+
+
+class RandomWalkBaseline:
+    """B2 (Gaussian steps) and level 1 (Student-t steps): HAR forecast -> first-passage
+    table; optionally a logistic recalibration per bar k fitted on the training set
+    (IPCW weights), made non-decreasing in k."""
+
+    def __init__(
+        self,
+        horizon: int,
+        steps: str = "gaussian",
+        recalibrate: bool = True,
+        table: DrawdownTable | None = None,
+        n_paths: int = 1_000_000,
+    ):
+        self.horizon = horizon
+        self.steps = steps
+        self.recalibrate = recalibrate
+        self.table = table
+        self.n_paths = n_paths
+        level = "B2" if steps == "gaussian" else "L1_t"
+        self.name = f"{level}_{'recal' if recalibrate else 'raw'}"
+
+    def raw(self, frame: pd.DataFrame) -> np.ndarray:
+        sigma_hat = self.har.predict_sigma(frame)
+        z = np.round(-frame["threshold"].to_numpy() / sigma_hat, 9)
+        return np.column_stack([self.table(z, k) for k in range(1, self.horizon + 1)])
+
+    def fit(self, train: pd.DataFrame, g=None) -> "RandomWalkBaseline":
+        from sklearn.linear_model import LogisticRegression
+
+        from penny_hazard.evaluate import calibration_rows, censoring_km
+
+        full = train["fwd_var"].notna() & train[HAR_FEATURES].notna().all(axis=1)
+        self.har = HAR(HAR_FEATURES).fit(train[full], train.loc[full, "fwd_var"])
+        self.df = None
+        if self.steps == "t":
+            self.df = fit_student_t_df(train["ret_1_z"].to_numpy())
+            self.table = simulate_drawdown_table(
+                self.horizon, n_paths=self.n_paths, z_max=40.0, df=self.df
+            )
+        elif self.table is None:
+            self.table = simulate_drawdown_table(self.horizon, n_paths=self.n_paths)
+        self.coefs = None
+        if self.recalibrate:
+            time, event = train["time"].to_numpy(), train["event"].to_numpy()
+            g = g or censoring_km(time, event, horizon=self.horizon)
+            p = self.raw(train)
+            self.coefs = []
+            for k in range(1, self.horizon + 1):
+                rows = calibration_rows(
+                    time, event, p[:, k - 1], t=k, horizon=self.horizon, g=g
+                )
+                fit = LogisticRegression(C=np.inf, max_iter=1000).fit(
+                    _logit(rows["p"])[:, None], rows["y"], sample_weight=rows["w"]
+                )
+                self.coefs.append((float(fit.intercept_[0]), float(fit.coef_[0, 0])))
+        return self
+
+    def predict(self, frame: pd.DataFrame) -> np.ndarray:
+        p = self.raw(frame)
+        if not self.recalibrate:
+            return p
+        out = np.column_stack(
+            [
+                1 / (1 + np.exp(-(a + b * _logit(p[:, k]))))
+                for k, (a, b) in enumerate(self.coefs)
+            ]
+        )
+        return np.maximum.accumulate(out, axis=1)

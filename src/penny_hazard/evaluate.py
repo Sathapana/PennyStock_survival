@@ -83,18 +83,56 @@ def brier_ipcw(
     weights: np.ndarray | None = None,
 ) -> float:
     """IPCW Brier score of the survival probability `surv` = S(t | x)."""
-    time = np.asarray(time, dtype=float)
-    event = np.asarray(event, dtype=bool)
     w = _weights(len(time), weights)
     g = g or censoring_km(time, event, horizon, weights)
+    score = brier_contributions(time, event, surv, t, horizon=horizon, g=g)
+    return float(np.sum(w * score) / w.sum())
+
+
+def _status_at(time, event, t, horizon):
     died = event & (time <= t)
-    alive = time >= t if horizon is not None and t >= horizon else time > t
-    alive &= ~died
+    alive = (time >= t if horizon is not None and t >= horizon else time > t) & ~died
+    return died, alive
+
+
+def brier_contributions(
+    time: np.ndarray,
+    event: np.ndarray,
+    surv: np.ndarray,
+    t: float,
+    g: StepFunction,
+    horizon: float | None = None,
+) -> np.ndarray:
+    """Per-landmark IPCW Brier terms; their mean is the Brier score at t."""
+    time = np.asarray(time, dtype=float)
+    event = np.asarray(event, dtype=bool)
+    died, alive = _status_at(time, event, t, horizon)
     with np.errstate(divide="ignore", invalid="ignore"):
-        score = np.where(died, surv**2 / g.before(time), 0.0) + np.where(
+        return np.where(died, surv**2 / g.before(time), 0.0) + np.where(
             alive, (1 - surv) ** 2 / g.at(np.full(len(time), t)), 0.0
         )
-    return float(np.sum(w * score) / w.sum())
+
+
+def auc_ipcw(
+    time: np.ndarray,
+    event: np.ndarray,
+    risk: np.ndarray,
+    t: float,
+    horizon: float | None = None,
+    g: StepFunction | None = None,
+) -> float:
+    """Cumulative/dynamic AUC at t: cases = event by t (weight 1 / G(T_i)), controls =
+    still event-free at t (survivors followed through H count when t >= horizon)."""
+    time = np.asarray(time, dtype=float)
+    event = np.asarray(event, dtype=bool)
+    risk = np.asarray(risk, dtype=float)
+    g = g or censoring_km(time, event, horizon)
+    cases, controls = _status_at(time, event, t, horizon)
+    r_ctrl = np.sort(risk[controls])
+    lo = np.searchsorted(r_ctrl, risk[cases], side="left")
+    hi = np.searchsorted(r_ctrl, risk[cases], side="right")
+    w = 1 / g.at(time[cases])
+    return float(np.sum(w * (lo + 0.5 * (hi - lo))) / (np.sum(w) * len(r_ctrl)))
 
 
 def uno_c(

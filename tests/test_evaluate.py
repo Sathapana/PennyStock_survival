@@ -107,3 +107,36 @@ def test_block_bootstrap_resamples_whole_blocks():
     assert reps.shape == (50, 4)
     assert (reps[:, 0] == reps[:, 1]).all()  # same block, same multiplicity
     assert (reps[:, [0, 2, 3]].sum(axis=1) == 3).all()  # 3 blocks drawn
+
+
+def test_auc_matches_sksurv():
+    from sksurv.metrics import cumulative_dynamic_auc
+
+    from penny_hazard.evaluate import auc_ipcw
+
+    time, event, risk = continuous_sample(n=600, seed=4)
+    y = Surv.from_arrays(event, time)
+    t = float(np.quantile(time[event], 0.5))
+    expected = cumulative_dynamic_auc(y, y, risk, [t])[0][0]
+    assert auc_ipcw(time, event, risk, t) == pytest.approx(expected, rel=1e-6)
+
+
+def test_auc_at_horizon_uses_survivors_as_controls():
+    from penny_hazard.evaluate import auc_ipcw
+
+    time = np.array([3, 5, 20, 20], dtype=float)
+    event = np.array([True, True, False, False])
+    assert (
+        auc_ipcw(time, event, np.array([0.9, 0.8, 0.1, 0.2]), t=20, horizon=20) == 1.0
+    )
+
+
+def test_brier_contributions_average_to_brier():
+    from penny_hazard.evaluate import brier_contributions
+
+    time, event, risk = continuous_sample()
+    t = float(np.quantile(time, 0.5))
+    surv = np.exp(-0.7 * t * np.exp(0.8 * risk))
+    g = censoring_km(time, event)
+    terms = brier_contributions(time, event, surv, t, g=g)
+    assert terms.mean() == pytest.approx(brier_ipcw(time, event, surv, t, g=g))

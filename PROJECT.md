@@ -1,0 +1,336 @@
+# Penny Stock Crash Hazard — Project Specification
+
+> Research project: for a volatile US small cap ($0.50–$5) on a given day, what is the probability that it **crashes within the next 20 trading days** — and does anything predict that risk better than a **volatility forecast plugged into a random walk**?
+> Status: **DRAFT — not frozen.** Freeze point = tag `spec-frozen` at the end of Phase 2 (§12), before any model is fitted.
+> Last updated: 2026-10-23
+
+---
+
+## 0. Relationship to `PenyStock_prediction` (separate project)
+
+This is a **separate project** with its own repository, environment, `trials_log.csv` and holdout policy. It does **not** import the sibling package `penny_entry`.
+
+- **Data is copied, not linked** (§2.1): a frozen snapshot of the sibling's processed data, with SHA-256 checksums and the source commit recorded in `PROVENANCE.md` (committed; `data/` itself is git-ignored).
+- **Code is ported, not imported** (§2.2): the modules needed to download and clean *new* data the same way (forward test, mid-cap reference set) are copied at the source commit, renamed into `penny_hazard`, and keep their tests.
+- Source: `C:\dev\PenyStock_prediction`, commit `1c7094c2102e1251aac7681cda8a2abbca6d3cbc` (2026-10-22, tag `grid-frozen` exists on an earlier commit).
+- What the sibling found and this project builds on: no entry rule beats costs (`REPORT.md` there); the data pipeline, point-in-time universe and bias controls are reused as-is.
+
+---
+
+## 1. Objective
+
+At each **landmark** — a universe member-day *t*, using only information available at the close of *t* — estimate the survival function S(k | x_t) = P(no crash within k trading days), for k = 1…20.
+
+Why this target, after a negative entry-timing result: price *direction* is close to unpredictable, but *volatility* clusters and is predictable. Crash risk is therefore learnable — and the main danger is a model that looks good only because it re-encodes volatility.
+
+### Pre-registered question
+
+- **H1:** the best interpretable model (§6, level 2) improves the IPCW Brier score at k = 20 over the **volatility-forecast random-walk baseline B2** (§6), with a 95% block-bootstrap CI excluding 0, on validation *and* on the forward test.
+- **H0 (equally valid outcome):** crash timing in this universe is explained by a good volatility forecast; technical features add nothing measurable.
+
+### Non-goals
+
+- No entry signals and no profitability claim (the sibling project settled that). The risk overlay (§8) is evaluated as **risk reduction** only.
+- **Delisting is not a target event**: Alpaca's inactive-asset list has no delistings in 2023–24, and delistings mix failures with acquisitions (no reason code). It is handled as censoring (§4.4).
+- No fundamentals in the main study. Point-in-time fundamentals and filing events from SEC EDGAR are a **separate, later extension** (§10). FMP (Financial Modeling Prep) free tier is ruled out: 250 calls/day, weak delisted coverage, and its profile / shares-outstanding fields are not point-in-time.
+- Deep learning is a comparison point, not the core approach (interpretability first).
+
+---
+
+## 2. Data
+
+### 2.1 Copied from the sibling project (snapshot 2016-01-04 → 2026-10-21)
+
+| Source path (in `PenyStock_prediction`) | Size | Destination | Use |
+|---|---|---|---|
+| `data/processed/daily_panel.parquet` | 268 MB | `data/processed/` | Cleaned daily bars, 5,264,241 rows, 3,307 series. Split-adjusted OHLC (returns, events) + as-traded `close_raw`, `dollar_volume` (filters) |
+| `data/processed/universe.parquet` | 11 MB | `data/processed/` | Point-in-time universe, 589,609 member-days; includes `sigma` (60-day σ excluding day t) |
+| `data/processed/calendar.parquet` | 24 KB | `data/processed/` | Trading calendar |
+| `data/processed/quality_report.parquet` | 100 KB | `data/processed/` | Record of cleaning cuts (filler bars, duplicates, discontinuities) |
+| `data/raw/day_ref/IWM.parquet` | 148 KB | `data/raw/day_ref/` | Russell 2000 ETF — market regime feature |
+| `data/reference/alpaca_assets_2026-10-22.parquet` | 732 KB | `data/reference/` | Active / inactive status — censoring sensitivity (§4.4) |
+| `data/processed/lr/features.parquet` *(optional)* | 49 MB | `data/reference/sibling_features.parquet` | **Cross-check only**: ported features must reproduce it exactly (Phase 3 test); never a model input |
+
+**Not copied:** `data/raw/day/` and `data/raw/day_raw/` (1.1 GB — only needed to re-run cleaning; stay in the sibling), hourly bars (events are close-based, §4), and everything entry-specific (`labels`, `events`, `controls`, `eval_*`, model pickles).
+
+`PROVENANCE.md` records, per file: source path, source commit, SHA-256, row count, copy date. Phase 0 exit check recomputes the checksums.
+
+### 2.2 Code ported from the sibling (copied at commit `1c7094c`, not imported)
+
+| Sibling module | Ported as | Why |
+|---|---|---|
+| `download.py`, `reference.py` | same names | Alpaca client (`feed="sip"`, split + raw adjustment) for the forward-test data and the mid-cap reference set |
+| `quality.py`, `universe.py` | same names | Clean and build the universe for new data **identically** |
+| `triggers.add_trigger_features` + `experiments/LogisticRegression/features.py` | `features.py` | The 15 point-in-time features |
+| matching `tests/test_*.py` | same names | Behaviour preserved |
+
+### 2.3 New data
+
+- **Forward test:** daily bars from 2026-10-22 onward (Alpaca, same pipeline). Never inspected before the single forward evaluation (§7).
+- **Mid-cap reference set** (descriptive Kaplan-Meier comparison only, §6 level 0): ~500 exchange-listed symbols with as-traded close ≥ $10 and 20-day median dollar volume ≥ $10M on the landmark date (point-in-time; market cap is not used because shares outstanding are not point-in-time).
+- **Phase-2 extension only:** SEC EDGAR (§10).
+
+### 2.4 Inherited invariants
+
+- Alpaca always `feed="sip"` (SIP = Securities Information Processor, the consolidated tape); IEX (Investors Exchange) is ~2–4% of the volume.
+- Price and liquidity filters use as-traded prices (`close_raw`, `dollar_volume`); returns and events use split-adjusted prices.
+- `series`, not `symbol`, is the unit (tickers are reused; series are cut at gaps > 30 days and at discontinuities). Nothing rolls across a cut.
+- Known survivorship gap (sibling `REPORT.md` §7): no delistings before 2018 in Alpaca's inactive list, almost none in 2023–24; 327 un-queryable candidates.
+
+---
+
+## 3. Universe
+
+Unchanged from the sibling project and **reused from `universe.parquet`**: at the close of t, NYSE / Nasdaq / NYSE American, as-traded close $0.50–$5, 20-day median dollar volume ≥ $500k, top 250 by 60-day σ (σ excludes day t). Fewer than 250 members per day before 2020 (cap does not bind) — accepted, reported.
+
+**Landmark eligibility:** a member-day is a landmark if its series has ≥ 80 bars before t (warm-up of the TA-Lib indicators, §5). Share of member-days excluded is reported.
+
+---
+
+## 4. Events (target) — landmark design
+
+### 4.1 Notation
+
+- c_s = log of split-adjusted close of the series at bar s. Time k counts **bars of the series after t** (filler bars are already dropped).
+- Running peak from the landmark: M_{t,k} = max_{0 ≤ j ≤ k} c_{t+j} (the peak **includes day t** and never looks before t — a pre-t peak would make stocks already down "half-dead" at t = 0).
+- Log drawdown: D_{t,k} = c_{t+k} − M_{t,k} ≤ 0.
+- σ_t = `sigma` from `universe.parquet`. Horizon **H = 20** bars.
+
+### 4.2 Event definitions
+
+| Id | Role | Event time T | Rationale |
+|---|---|---|---|
+| **E1** | **Primary** | first k ∈ [1, H] with D_{t,k} ≤ −κ·σ_t·√H, **κ = 2.0** | Volatility-scaled crash: under a driftless random walk with the stock's own σ, the probability is nearly the same for every stock, so the mechanical "volatile stocks fall more" effect is removed |
+| E2 | Secondary (readable) | first k with D_{t,k} ≤ log(0.70) — a 30% drop from the running peak | The plain-language version |
+| E2b | Secondary | same with log(0.50) | Severe crash |
+| E3 | Secondary, separate target | first k with 5-day mean as-traded dollar volume < $50,000 | Liquidity death (rare, partly mechanical — reported, not the focus) |
+
+Close-based (not intraday lows): avoids bad prints and needs no hourly data. Sensitivity run with lows reported.
+
+### 4.3 Event counts (counts only — no model, no features; development period 2016–22, landmarks with a full 20-bar window, n = 350,285)
+
+| Event | Observed rate | Driftless random walk with trailing σ |
+|---|---|---|
+| E1, κ = 1.5 | 15.3% | 19.7% |
+| **E1, κ = 2.0** | **7.4%** (~26k events) | 6.6% |
+| E1, κ = 2.5 | 4.0% | 1.8% |
+| E2 (30%) | 16.5% | — |
+
+κ = 2.0 is chosen from counts (enough events, ~26k) — κ = 1.5 and 2.5 are reported as sensitivity, not selected on outcomes. The ratio observed / random walk rising with κ (0.8 → 1.1 → 2.2) is the fat-tail signature this project studies.
+
+### 4.4 Censoring
+
+- **Series ends before t + H** (delisting, ticker change, discontinuity cut) → right-censored at the last bar.
+- **Data end** (2026-10-21 for the snapshot) → censored.
+- **Informative censoring:** dead names likely crash before their data stops. Sensitivity: series that end with an **inactive** symbol (Alpaca list) are counted as E1 at their last bar (upper bound). Both versions reported.
+- Landmarks whose window crosses a split boundary are **purged** (§7), not censored.
+
+### 4.5 Overlap
+
+Consecutive landmarks of the same series share up to 19 bars of their windows, and stocks on the same date share the market. Models are fitted on all landmarks; every uncertainty is a **moving block bootstrap by calendar month** of the landmark date (§7). A non-overlapping subsample (every 20th landmark per series) is reported as a robustness check.
+
+---
+
+## 5. Features (all from data ≤ close of t; frozen list of 22)
+
+| Group | Features | Source |
+|---|---|---|
+| Ported (15) | sigma, log_rvol, clv, gap, ret_1_z, ret_5_z, ret_20_z, drawdown_20, breakout_20, breakout_55, dist_ma200, log_price, log_dollar_volume, vol_rank_pct, market_regime | sibling `features.py` |
+| TA-Lib (4) | ADX 14, MFI 14, Bollinger band width (20, 2), MACD histogram (12, 26, 9) / ATR 14 | TA-Lib |
+| Volatility dynamics (3) | σ_10 / σ_60 (volatility regime), jump_count_60 (days with \|r\| > 3σ in the last 60), max_abs_ret_z_20 (largest \|r\|/σ in the last 20) | new |
+
+Selection rationale (measured 2026-10-23 on development data): RSI 14, ATR/close, distance to SMA 50, Bollinger %B and stochastic %K are 75–90% explained by the ported features (R² on ranks) and are **left out**. ADX (R² 0.13), MFI (0.51), band width (0.62) and MACD histogram / ATR (0.63) carry new information.
+
+Rules:
+- Computed per `series` on the **full series history** (not only member-days), so warm-up is complete before a stock enters the universe.
+- Scale-free only (divide by ATR or close, or bounded indicators). Split-adjusted close and rescaled volume; never `close_raw` for indicators.
+- **No centred / backward-shifted indicators** (e.g. DPO centred, Ichimoku chikou span).
+- Phase 3 test: features at t are **identical when all data after t is deleted** (truncation test).
+
+---
+
+## 6. Modelling ladder
+
+| Level | Model | Purpose |
+|---|---|---|
+| 0 | Kaplan-Meier: penny universe vs mid-cap reference; by year; by σ quintile | Descriptive only |
+| B0 | Kaplan-Meier on training landmarks (same S(k) for everyone) | Floor |
+| B1 | σ only (Cox on log σ_t) | "Is it just volatility?" |
+| **B2** | **Volatility-forecast random walk:** σ̂_{t,H} from a pooled HAR model (realized volatility regressed on past 1-, 5-, 22-day realized volatility, fitted on development), then P(crash by k) for a driftless (martingale) log-price random walk with daily Gaussian steps of size σ̂, precomputed once as a Monte-Carlo lookup table over (σ̂, threshold, k) | **The bar to beat** — a first-passage model of a diffusion, no fitted crash parameters |
+| 1 | B2 with Student-t steps (degrees of freedom fitted on development) | Fat tails without features |
+| **2** | **Cox proportional hazards** on the 22 features (landmark covariates are fixed at t, so no time-varying machinery) and a **discrete-time hazard** logistic model (person-period rows, with spline terms for k and the main features) | **Interpretable core** — hazard ratios per feature |
+| 3 | Random survival forest (scikit-survival; trained on a subsample of ≤ 50k landmarks) | Non-linearity / interactions check |
+| 4 | DeepSurv (pycox) on the 22 features; WTTE-RNN (Weibull time-to-event recurrent network) re-implemented in PyTorch on the last 60 daily bars | Comparison only; must beat level 2 on validation to be discussed |
+
+- Proportional-hazards check: Schoenfeld residuals; if violated, stratify by σ tercile.
+- Level 2 uses the same 22 features for every event; no per-event feature selection.
+
+---
+
+## 7. Validation and evaluation
+
+### 7.1 Time split
+
+| Period | Use |
+|---|---|
+| 2016–2022 | Development — expanding-window walk-forward by year |
+| 2023–2024 | Validation — model choice, calibration, overlay thresholds |
+| 2025-01-01 → 2026-10-21 | **Test A**, run once. **Caveat:** already used by the sibling project (different target), and a feasibility probe on 2026-10-23 computed yearly event rates and a σ-only C-index over all years. Reported as a secondary test |
+| 2026-10-22 → (≥ 2027-04-30 landmarks; evaluated ≥ 2027-05-31) | **Test B (forward), the clean test**, run once |
+
+- Never split randomly. Landmarks whose 20-bar window crosses a period boundary are purged; embargo 20 bars.
+
+### 7.2 Metrics
+
+| Metric | Role |
+|---|---|
+| **IPCW Brier score at k = 20** (IPCW = inverse probability of censoring weighting; censoring distribution estimated by Kaplan-Meier on training) | **Primary** |
+| Integrated Brier score over k ∈ [1, 20] | Secondary |
+| Uno's C-index (IPCW) at τ = 20; cumulative/dynamic AUC at k = 5 and 20 | Ranking |
+| Calibration of 1 − S(20): decile reliability plot, calibration slope and intercept | Required — the overlay uses probabilities |
+| Per-year breakdown | Regime artefacts |
+
+Every metric gets a 95% **moving block bootstrap** CI (blocks = calendar months of the landmark date). Reported as differences vs B2.
+
+### 7.3 Decision rule (fixed now)
+
+A model **adds value** if, on validation, its Brier score at k = 20 beats B2 with the 95% CI of the difference excluding 0 **and** its calibration slope lies in [0.8, 1.2]. Otherwise H0 stands for that model. The same test is then run once on Test A and once on Test B.
+
+Every trial (event × model × setting × period) is appended to `trials_log.csv`.
+
+---
+
+## 8. Risk overlay (risk reduction, not profitability)
+
+The original framing's rule "halve the position if S(5) < 40%" would almost never fire: the 5-day base rate of a 30% dump is ~2%. Replaced by **relative** thresholds fixed on validation.
+
+- **Reference book:** every landmark is a hypothetical entry at the t+1 open, held 20 bars (no barriers), 3% round-trip cost — the same cost convention as the sibling.
+- **Rules compared:** R0 equal weight · R1 inverse-volatility weight (σ̂ from B2) · R2 exclude the top decile of predicted P(E1 by 20) · R3 = R1 + R2.
+- **Metrics:** mean return per trade, expected shortfall at 5% (CVaR, the mean of the worst 5% of trades), share of trades losing ≥ 30%, max drawdown of the daily book, all with block-bootstrap CIs.
+- **Pre-registered comparison:** R3 vs R1. The overlay "works" if CVaR improves with the CI excluding 0 and the mean return is not lower.
+
+---
+
+## 9. Bias checklist (verify at every phase)
+
+- [ ] Copied data matches `PROVENANCE.md` checksums; ported code passes its tests.
+- [ ] Every feature computed from data ≤ t (truncation test passes)?
+- [ ] Event peaks start at t, never before?
+- [ ] Split-adjusted prices for events/indicators, as-traded for filters?
+- [ ] Censoring handled with IPCW; informative-censoring sensitivity reported?
+- [ ] Time-ordered splits, purging, embargo; no random split?
+- [ ] κ, H, features and decision rule frozen (tag `spec-frozen`) before any model is fitted?
+- [ ] Test A and Test B each run once; Test A caveat stated?
+- [ ] All trials logged?
+
+---
+
+## 10. Later extension (separate pre-registration): SEC EDGAR
+
+SEC EDGAR (the US regulator's filing database) provides point-in-time data for free: the XBRL (eXtensible Business Reporting Language) "companyfacts" API gives every reported value with its **filing date**. Planned features: cash runway (cash / operating cash burn), share dilution (shares outstanding by filing date), and filing events — 8-K Item 3.01 (delisting notice), S-3 / 424B (share offerings). Known difficulty: ticker → CIK mapping for delisted names, inconsistent XBRL tags, foreign issuers filing 20-F instead of 10-Q.
+
+---
+
+## 11. Repository layout and environment
+
+```
+PennyStock_survival/
+├── PROJECT.md            # this file
+├── PROGRESS.md           # handoff log + roadmap (to create)
+├── CLAUDE.md             # working rules (to create)
+├── PROVENANCE.md         # copied files: source, commit, SHA-256, rows
+├── pyproject.toml / uv.lock / .python-version
+├── .env / .env.example   # ALPACA_API_KEY, ALPACA_SECRET_KEY
+├── config/frozen.yaml    # κ, H, thresholds, features, splits, decision rule
+├── data/                 # git-ignored
+│   ├── raw/day_ref/      # IWM
+│   ├── reference/        # Alpaca assets, sibling_features (cross-check)
+│   ├── processed/        # copied: daily_panel, universe, calendar, quality_report
+│   └── derived/          # new: landmarks, events, features, baselines, predictions
+├── src/penny_hazard/
+│   ├── download.py, reference.py, quality.py, universe.py   # ported
+│   ├── events.py         # E1–E3, censoring (test-first)
+│   ├── features.py       # 15 ported + TA-Lib + volatility dynamics
+│   ├── baselines.py      # KM, σ-only, HAR + Monte-Carlo first-passage table
+│   ├── models/           # cox.py, hazard_logit.py, rsf.py, deep/
+│   ├── evaluate.py       # IPCW Brier, Uno's C, calibration, block bootstrap
+│   └── overlay.py        # R0–R3
+├── tests/
+├── notebooks/            # EDA only, imports penny_hazard
+└── trials_log.csv
+```
+
+- `uv` only: `uv init --package --name penny-hazard` in place, `uv python pin 3.12`.
+- Runtime: numpy, pandas, pyarrow, scipy, statsmodels, scikit-learn, lifelines, scikit-survival, ta-lib, alpaca-py, python-dotenv, pyyaml. Level 4 only: torch, pycox. Dev: pytest, ruff, jupyterlab, ipykernel, matplotlib.
+- TA-Lib ≥ 0.8 ships Windows wheels with the C library bundled (`uv add ta-lib`).
+- Windows console is cp874: printed output must be ASCII (inherited gotcha).
+
+---
+
+## 12. Phases (exit criteria)
+
+| Phase | Work | Exit criterion |
+|---|---|---|
+| 0 | `uv` project, deps, copy data (§2.1), `PROVENANCE.md` | Checksums verified; 5,264,241 panel rows and 589,609 member-days load |
+| 1 | Port modules + tests (§2.2) | Ported tests pass; universe rebuilt from the copied panel equals `universe.parquet` |
+| 2 | `events.py` test-first (synthetic paths: crash first bar, crash last bar, no crash, series ends inside window, peak after t); event counts per period (counts only) | Tests pass; counts table; `config/frozen.yaml` committed; tag **`spec-frozen`** |
+| 3 | `features.py` (22 features) | Truncation test passes; ported features equal `sibling_features.parquet` |
+| 4 | Level 0 Kaplan-Meier (download mid-cap reference set) | Plots + table |
+| 5 | Baselines B0, B1, B2, level 1 | B2 calibration on development walk-forward reported |
+| 6 | Level 2 (Cox, discrete-time hazard); select on validation | Decision rule §7.3 applied; trials logged |
+| 7 | Levels 3–4 (optional) | Compared with level 2 on validation |
+| 8 | Risk overlay on validation | R3 vs R1 reported |
+| 9 | Test A once; Test B once (≥ 2027-05-31); `REPORT.md` | Report written, positive or negative |
+
+---
+
+## 13. Open questions (settle before `spec-frozen`)
+
+- Horizon H = 20 bars (matches the sibling) vs 10?
+- E1 primary with κ = 2.0 — or E2 (30%) primary for readability?
+- Close-based vs low-based drawdown as the main version?
+- Mid-cap reference thresholds ($10 / $10M) for the descriptive comparison.
+- Cost assumption (3%) for the overlay book — still uncalibrated.
+
+---
+
+## Glossary
+
+| Term | Meaning |
+|---|---|
+| Landmark | A prediction origin: a member-day t, using only data ≤ t, with follow-up over the next H bars |
+| S(k) | Survival function: probability of no event within k bars |
+| Hazard | Instantaneous event rate given survival so far |
+| Censoring | Follow-up ends before the event is observed (series ends, data end) |
+| IPCW | Inverse probability of censoring weighting — reweights observed outcomes to correct for censoring |
+| KM | Kaplan-Meier estimator — non-parametric S(k) |
+| Cox PH | Cox proportional hazards — hazard = baseline × exp(linear score) |
+| Discrete-time hazard | Logistic regression of "event at bar k, given none before" on person-period rows |
+| RSF | Random survival forest |
+| DeepSurv | Neural network replacing Cox's linear score |
+| WTTE-RNN | Weibull time-to-event recurrent neural network (LSTM-based) predicting Weibull parameters |
+| HAR | Heterogeneous autoregressive model of realized volatility (1-, 5-, 22-day components) |
+| Brier score | Mean squared error of predicted event probability at a horizon |
+| Uno's C | Censoring-robust concordance index (share of correctly ordered pairs) |
+| CVaR | Conditional value at risk / expected shortfall — mean of the worst 5% outcomes |
+| ADX | Average Directional Index — trend strength |
+| MFI | Money Flow Index — volume-weighted RSI |
+| MACD | Moving Average Convergence Divergence |
+| ATR | Average True Range |
+| SIP / IEX | Consolidated US tape / single exchange (~2–4% of volume) |
+| EDGAR / XBRL / CIK | SEC filing database / machine-readable financial data / SEC company identifier |
+
+## References
+
+- Kaplan, E. L. & Meier, P. (1958). Nonparametric estimation from incomplete observations. *JASA*.
+- Cox, D. R. (1972). Regression models and life-tables. *JRSS B*.
+- van Houwelingen, H. C. (2007). Dynamic prediction by landmarking in event history analysis. *Scandinavian Journal of Statistics*.
+- Ishwaran, H. et al. (2008). Random survival forests. *Annals of Applied Statistics*.
+- Katzman, J. et al. (2018). DeepSurv. *BMC Medical Research Methodology*.
+- Martinsson, E. (2016). WTTE-RNN: Weibull Time To Event Recurrent Neural Network. MSc thesis, Chalmers.
+- Graf, E. et al. (1999). Assessment and comparison of prognostic classification schemes for survival data. *Statistics in Medicine*.
+- Uno, H. et al. (2011). On the C-statistics for evaluating overall adequacy of risk prediction procedures with censored survival data. *Statistics in Medicine*.
+- Corsi, F. (2009). A simple approximate long-memory model of realized volatility. *Journal of Financial Econometrics*.
+- Magdon-Ismail, M. et al. (2004). On the maximum drawdown of a Brownian motion. *Journal of Applied Probability*.
+- López de Prado, M. (2018). *Advances in Financial Machine Learning*. Wiley.
+- Sibling project: `C:\dev\PenyStock_prediction\REPORT.md` (2026-10-22).

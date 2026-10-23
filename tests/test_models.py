@@ -86,6 +86,17 @@ def test_cox_recovers_direction_and_predicts_curves():
     assert strat.predict(frame.iloc[:100]).shape == (100, H)
 
 
+def test_stratified_cox_keeps_row_order():
+    frame, _ = synthetic_landmarks(n=10_000)
+    frame.index += 1000  # walk-forward folds keep the frame's index
+    model = CoxFeatures(H, stratify_sigma=True).fit(frame)
+    rows = frame.iloc[:2000]
+    f = model.predict(rows)[:, -1]
+    assert np.corrcoef(f, rows["ret_5_z"])[0, 1] > 0.5
+    one = np.vstack([model.predict(rows.iloc[[i]])[0] for i in range(5)])
+    np.testing.assert_allclose(model.predict(rows.iloc[:5]), one)
+
+
 def test_adds_value_rule():
     base = {"diff_brier_20_hi": -0.0001, "slope": 1.1}
     assert adds_value(pd.Series(base))

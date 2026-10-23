@@ -112,10 +112,12 @@ class CoxFeatures:
         return self
 
     def predict(self, frame: pd.DataFrame) -> np.ndarray:
+        x = self.design(frame)
         surv = self.model.predict_survival_function(
-            self.design(frame), times=np.arange(1, self.horizon + 1)
+            x, times=np.arange(1, self.horizon + 1)
         )
-        return 1 - surv.to_numpy().T
+        # with strata, lifelines returns the columns grouped by stratum
+        return 1 - surv[x.index].to_numpy().T
 
     def summary(self) -> pd.DataFrame:
         s = self.model.summary

@@ -37,6 +37,7 @@ uv run python -m penny_hazard.models ph-check     # Schoenfeld PH check (slow: ~
 uv run python -m penny_hazard.models develop      # level 2 vs B2 on the development walk-forward (clean tree)
 uv run python -m penny_hazard.models validate     # level 2 selection + decision rule on validation (RUN ONCE, done)
 uv run python -m penny_hazard.overlay            # Phase 8 risk overlay on validation (RUN ONCE) -> results/overlay/
+uv run python -m penny_hazard.holdout test-a      # Phase 9 Test A: survival + overlay (RUN ONCE) -> results/test_a/
 # Phase 7 (deferred; to run later on Google Colab):
 uv run python -m penny_hazard.phase7 compute-check # Phase 7 step 0: timing + placement (no outcome)
 uv run python -m penny_hazard.phase7 tune         # Phase 7 tuning on the 2021-22 inner split (development)

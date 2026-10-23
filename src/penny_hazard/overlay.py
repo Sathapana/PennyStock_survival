@@ -25,6 +25,12 @@ ALPHA = 0.05  # CVaR level
 LOSS = -0.30  # "losing >= 30%"
 EXCLUDE = 0.10  # top decile
 PRIMARY = ("R1", "R3|cox_E1")
+SECONDARY = ("R1", "R3|dth_E2")  # added for Test A / Test B (PROJECT.md section 7.4)
+PERIODS = {
+    "validation": ("validation_2023_2024", "validation 2023-2024"),
+    "test_a": ("test_a_2025_2026", "Test A 2025-2026"),
+    "test_b": ("test_b_2026_2027", "Test B 2026-2027"),
+}
 
 
 # --------------------------------------------------------------------------- trades
@@ -206,8 +212,8 @@ def calendar_index(cal: pd.DatetimeIndex, dates: np.ndarray) -> np.ndarray:
     return out.reshape(np.shape(dates))
 
 
-def fit_inputs(config: dict) -> tuple[pd.DataFrame, dict]:
-    """Validation landmarks and the model inputs, all fitted on development."""
+def fit_inputs(config: dict, period: str = "validation") -> tuple[pd.DataFrame, dict]:
+    """Landmarks of `period` and the model inputs, all fitted on development."""
     from penny_hazard.baselines import RandomWalkBaseline, simulate_drawdown_table
     from penny_hazard.evaluate import brier_contributions, censoring_km
     from penny_hazard.models import (
@@ -219,8 +225,13 @@ def fit_inputs(config: dict) -> tuple[pd.DataFrame, dict]:
     from penny_hazard.walkforward import build_frames
 
     horizon = config["events"]["horizon"]
-    frames = build_frames(config, ("development", "validation"), with_features=True)
-    [(_, train, test)] = validation_split(frames["E1"], config)
+    frames = build_frames(config, ("development", period), with_features=True)
+    if period == "validation":
+        [(_, train, test)] = validation_split(frames["E1"], config)
+    else:
+        from penny_hazard.holdout import test_split
+
+        [(_, train, test)] = test_split(frames["E1"], config, period)
     e1, e2 = frames["E1"], frames["E2"]
     tr1, te1, tr2, te2 = e1[train], e1[test], e2[train], e2[test]
     g1 = censoring_km(tr1["time"], tr1["event"], horizon=horizon)
@@ -283,7 +294,9 @@ def comparisons(weights: dict) -> list[tuple[str, str]]:
     return pairs
 
 
-def run(config: dict, commit: str, n_boot: int = 1000) -> None:
+def run(
+    config: dict, commit: str, n_boot: int = 1000, period: str = "validation"
+) -> None:
     from penny_hazard import events as ev
     from penny_hazard.evaluate import block_bootstrap
     from penny_hazard.walkforward import append_trials
@@ -293,7 +306,8 @@ def run(config: dict, commit: str, n_boot: int = 1000) -> None:
     if ov["holding_bars"] != horizon or ov["entry"] != "next_open":
         raise ValueError("overlay config does not match PROJECT.md section 8.1")
     costs = [ov["round_trip_cost"], *ov["cost_sensitivity"]]
-    test, inputs = fit_inputs(config)
+    test, inputs = fit_inputs(config, period)
+    out_dir = RESULTS if period == "validation" else ROOT / "results" / period
     panel = pd.read_parquet(
         ev.PROCESSED / "daily_panel.parquet",
         columns=["series", "date", "open", "close"],
@@ -397,8 +411,19 @@ def run(config: dict, commit: str, n_boot: int = 1000) -> None:
         "short_trades": int((paths["n_bars"] < horizon).sum()),
         "brier_check": inputs["brier_check"],
     }
+    if period != "validation":
+        secondary = diffs[diffs["rule"] == SECONDARY[1]].iloc[0].to_dict()
+        decision["secondary"] = {
+            "comparison": f"{SECONDARY[1]} vs {SECONDARY[0]}",
+            "chosen_after_validation": True,
+            "works": overlay_works(secondary),
+            "cvar_diff": secondary["cvar_diff"],
+            "cvar_diff_ci": [secondary["cvar_diff_lo"], secondary["cvar_diff_hi"]],
+            "mean_diff": secondary["mean_diff"],
+            "mean_diff_ci": [secondary["mean_diff_lo"], secondary["mean_diff_hi"]],
+        }
 
-    RESULTS.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
     summary = summary.merge(
         main.reset_index()[
             ["key", *[c for c in main.columns if c.endswith(("_lo", "_hi"))]]
@@ -409,14 +434,15 @@ def run(config: dict, commit: str, n_boot: int = 1000) -> None:
     summary.loc[
         summary["cost"] != costs[0], [c for c in summary if c.endswith(("_lo", "_hi"))]
     ] = np.nan
-    summary.to_csv(RESULTS / "overlay_summary.csv", index=False)
-    diffs.to_csv(RESULTS / "overlay_differences.csv", index=False)
-    pd.DataFrame(books).to_csv(RESULTS / "overlay_book.csv", index_label="date")
-    (RESULTS / "overlay_decision.json").write_text(
+    summary.to_csv(out_dir / "overlay_summary.csv", index=False)
+    diffs.to_csv(out_dir / "overlay_differences.csv", index=False)
+    pd.DataFrame(books).to_csv(out_dir / "overlay_book.csv", index_label="date")
+    (out_dir / "overlay_decision.json").write_text(
         json.dumps(decision, indent=2, default=float) + "\n", encoding="utf-8"
     )
-    plot_book(books, RESULTS / "overlay_book.png")
-    append_trials(trial_rows(main, costs[0]), commit)
+    plot_book(books, out_dir / "overlay_book.png", PERIODS[period][1])
+    phase = 8 if period == "validation" else 9
+    append_trials(trial_rows(main, costs[0], phase, PERIODS[period][0]), commit)
 
     with pd.option_context("display.width", 250, "display.max_columns", 30):
         cols = [
@@ -448,16 +474,21 @@ def run(config: dict, commit: str, n_boot: int = 1000) -> None:
     print(json.dumps(decision, indent=2, default=float))
 
 
-def trial_rows(main: pd.DataFrame, cost: float) -> list[dict]:
+def trial_rows(
+    main: pd.DataFrame,
+    cost: float,
+    phase: int = 8,
+    period: str = "validation_2023_2024",
+) -> list[dict]:
     out = []
     for key, row in main.iterrows():
         source = key.split("|")[1] if "|" in key else ""
         out.append(
             {
-                "phase": 8,
+                "phase": phase,
                 "event": "E2" if source == "dth_E2" else "E1",
                 "model": f"overlay_{key.split('|')[0]}",
-                "period": "validation_2023_2024",
+                "period": period,
                 "setting": {"source": source, "cost": cost, "exclude_top": EXCLUDE},
                 "brier_20": np.nan,
                 "diff_vs_b2": np.nan,
@@ -471,7 +502,9 @@ def trial_rows(main: pd.DataFrame, cost: float) -> list[dict]:
     return out
 
 
-def plot_book(books: dict[str, pd.Series], path: Path) -> None:
+def plot_book(
+    books: dict[str, pd.Series], path: Path, period: str = "validation 2023-2024"
+) -> None:
     import matplotlib
 
     matplotlib.use("Agg")
@@ -498,7 +531,7 @@ def plot_book(books: dict[str, pd.Series], path: Path) -> None:
     ax.axhline(1.0, color=MUTED, linewidth=1, linestyle="--")
     ax.set_ylabel("book value (start = 1, 3% cost)", color=INK_2)
     ax.set_title(
-        "Daily book, validation 2023-2024 (20 staggered sleeves)",
+        f"Daily book, {period} (20 staggered sleeves)",
         loc="left",
         color=INK,
         fontsize=10,

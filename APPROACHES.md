@@ -1,9 +1,9 @@
-# Approaches — Phase 7: flexible models (RSF, DeepSurv, WTTE-RNN)
+# Approaches — Phase 7: flexible models (RSF, DeepSurv, WTTE-RNN) and extensions
 
 > Methods and protocol for Phase 7, **written before any Phase 7 model is fitted** and committed before the first outcome run.
 > Specification: `PROJECT.md` §6 (levels 3–4) · Level 2 protocol: `PROJECT.md` §6.1 · Decision rule: `PROJECT.md` §7.3
 > Status: **binding; phase deferred** (2026-10-23, see Amendments) — committed 2026-10-23, before any Phase 7 code was written or any Phase 7 model fitted. Changes after this commit are listed below with their date and reason, and only before the step they affect.
-> Last updated: 2026-10-23
+> Last updated: 2026-10-24
 
 ---
 
@@ -251,9 +251,71 @@ Reused unchanged: `models.Preprocessor`, `models.sigma_terciles`, `walkforward` 
 
 ## 8. Deliberately out of scope
 
-- **Neural discrete-time hazard** (logistic hazard network, the neural analogue of the level-2 discrete-time model): a natural fourth model, but not in the specification; adding it now would add a comparison after seeing Phase 6. Left for a separately pre-registered extension if wanted.
+- **Neural discrete-time hazard** (logistic hazard network, the neural analogue of the level-2 discrete-time model): a natural fourth model, but not in the specification; adding it now would add a comparison after seeing Phase 6. Left for a separately pre-registered extension if wanted. A **tree-based** discrete-time hazard was added later as such an extension: §9.
 - **Hyperparameter search beyond §3's grids**, ensembles of different model types, and recalibration of Phase 7 outputs.
 - **Test A / Test B** for Phase 7 models (§1). The separate open question — whether the Phase 9 level-2 models are used as fitted on development or refitted on development + validation — belongs to Phase 9 and must be settled before Test A (`PROGRESS.md`).
+
+---
+
+## 9. Extension: discrete-time gradient boosting on GPU (XGBoost), separate repository
+
+> Added **2026-10-24** by owner decision. This was **after** the Phase 6 validation, the Phase 8 overlay and Test A had been seen, and **before** any fit of this model. Pre-registered here; binding from the commit that adds this section.
+> It is **not** part of Phase 7's exit criterion, and it never changes the H1 selection (level 2, Phase 6).
+> Repository: `PennyStock_survival_xgb` (package `penny_xgb`), separate from this one, like this project is from its sibling. It reads the Phase 7 input bundles (§9.6) and imports `penny_hazard` from a checkout of this repository at a recorded commit, for metrics and reference models.
+
+### 9.1 Question
+
+Does a flexible, **interaction-capable** discrete-time hazard, fitted on **all** development landmarks, add to the level-2 discrete-time hazard? Level 2 uses splines on 5 features, linear terms for the rest, and no interactions. This model is the tree analogue of level 2. It complements the random survival forest, which can only use a subsample of ≤ 50,000 landmarks on CPU (§3.1, Phase 7 timing probe), while gradient boosting on a GPU can use all of them.
+
+### 9.2 Method
+
+- **Person-period rows.** One row per landmark and per bar k = 1…T, where T is the event bar or the censoring bar. The target is y = 1 at the event bar and 0 otherwise. This is the same expansion as level 2 (`models.person_period`), about 6.8 million rows on all development landmarks.
+- **Model.** h(k | x) = σ(f(x, k)), where f is a sum of regression trees fitted by XGBoost:
+  - objective `binary:logistic`, `tree_method = "hist"`, `device = "cuda"`;
+  - inputs: the **22 frozen features as they are** plus **k** as a numeric input, so the trees model the baseline shape in k and its interactions with the features;
+  - no scaling, which trees do not need, and no imputation: XGBoost routes missing values natively.
+- **Survival.** S(k | x) = ∏_{j ≤ k} (1 − h(j | x)) and F = 1 − S. This is the §2.1 contract, non-decreasing by construction. No recalibration.
+
+### 9.3 Tuning (development only, the §2.2 split)
+
+- **Fixed:** learning rate 0.05, row subsample 0.8, column subsample 0.8, `reg_lambda` 1, `max_bin` 256, up to 3,000 rounds.
+- **Grid (4 configurations, simpler first):**
+
+  | Order | `max_depth` | `min_child_weight` |
+  |---|---|---|
+  | 1 | 3 | 100 |
+  | 2 | 3 | 20 |
+  | 3 | 6 | 100 |
+  | 4 | 6 | 20 |
+
+- **Rounds.** Early stopping after 100 rounds without improvement in the **tune-test person-period log-loss**. The best round count is then **fixed** for every later fit, as epochs are for the neural networks (§2.2).
+- **Selection.** The lowest IPCW Brier at k = 20 on tune-test. Ties within 1e-5 go to the configuration listed first.
+
+### 9.4 Randomness
+
+Every fit after tuning is a **3-seed ensemble** (seeds 0, 1, 2, which drive the row and column subsampling), with survival curves averaged (§2.3). GPU histogram building may not be bit-reproducible, so each trial records the device, the CUDA version and the XGBoost version.
+
+### 9.5 Evaluation and decisions
+
+- **Development walk-forward (2018–2022):** reported, nothing selected.
+- **Validation (2023–2024):** fitted on all development landmarks and compared with B2 (§7.3 of `PROJECT.md`) and with the selected level-2 model (§2.5). This is the third look at validation, so it is **descriptive**.
+- **Test A:** already seen for the other models, so reported **descriptively only**. It is not a test of this model.
+- **Test B (forward, evaluated on or after 2027-05-31) is the confirmatory test of this extension:**
+  - fitted on development only, as the main models are (`PROJECT.md` §7.4);
+  - §7.3 vs B2 and §2.5 vs level 2, for E1 and E2;
+  - reported next to the main project's Test B results. The extension adds two comparisons per event, and this multiplicity is stated.
+- **Interpretation:** SHAP contributions (XGBoost `pred_contribs`) on tune-test, descriptive only.
+
+### 9.6 Data, logging, compute
+
+- **Inputs:** the Phase 7 bundles exported at `4177a2c` (`results/flex/colab_inputs.json`): development frames with the tune-split mask, and validation frames. They are verified by SHA-256 on load. The raw copied data never leaves the local machine. Test B frames will be exported the same way once the forward data exists.
+- **Logging:** the extension keeps its **own** `trials_log.csv`, with the same columns and run-once guards. Every run needs a clean tree, and the trial records both repositories' commits.
+- **Compute:** a Colab GPU runtime (T4 or better). Local CPU is used for tests only.
+- **Tests before any outcome run** (synthetic data, CPU):
+  - row order and monotone F(k);
+  - the person-period expansion equals level 2's;
+  - on synthetic data driven by an interaction, it beats the level-2 discrete-time hazard;
+  - same seed on CPU gives the same predictions.
 
 ---
 

@@ -15,9 +15,13 @@ landmarks:
 events:
   horizon: 20                               # P2 decided 2026-10-23 (H = 10 = sensitivity)
   price: low                                # P1 decided 2026-10-23 (close = sensitivity)
-  primary: E1                               # draft, P3: E1 | E2
-  kappa: 2.0                                # draft, P3
+  primary: E1                               # P3 decided 2026-10-23 (E2 = secondary)
+  kappa: 2.0                                # P3 decided 2026-10-23 (1.5, 2.5 = sensitivity)
   e2_drop: 0.30
   e2b_drop: 0.50
   e3_dollar_volume: 50000                   # 5-bar mean as-traded dollar volume
   e3_window: 5
+
+midcap_reference:                           # P6 decided 2026-10-23 (descriptive only)
+  min_close: 10.0                           # as-traded
+  min_median_dollar_volume: 20000000        # 20-day median, as-traded

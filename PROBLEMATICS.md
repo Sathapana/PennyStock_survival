@@ -18,10 +18,10 @@
 |---|---|---|---|---|
 | P1 | Close-based or low-based drawdown? | — | Development outcomes (event definition only) | **Closed: low-based** |
 | P2 | Horizon H = 20 or 10 bars? | P1 | Counts | **Closed: H = 20** |
-| P3 | Primary event: volatility-scaled E1 (κ = 2) or fixed 30% E2? | P1, P2 | Development, σ-only ranking | Open |
+| P3 | Primary event: volatility-scaled E1 (κ = 2) or fixed 30% E2? | P1, P2 | Development, σ-only ranking | **Closed: E1, κ = 2.0** |
 | P4 | Which volatility forecast inside baseline B2? | P3 | Development walk-forward | Open |
 | P5 | Training density: all landmarks or a subsample? | P2 | Compute only | Open |
-| P6 | Mid-cap reference set thresholds | — | Counts (new download) | Open |
+| P6 | Mid-cap reference set thresholds | — | Counts (new download) | **Closed: $20M** |
 | P7 | Cost assumption for the risk-overlay book | — | External data (quotes) | Open, low priority |
 
 Run order: P1 → P2 → P3 → P4 → P5; P6 and P7 are independent.
@@ -98,7 +98,20 @@ Feasibility probe (2026-10-23, all periods, 60-bar window, Harrell's C): σ-only
 
 **Decision rule.** Primary = the event with the **lower σ-only Uno's C** (the less mechanical one), provided it has **≥ 15,000 development events**. If the two C-indices differ by **< 0.02** → E2, for readability. κ stays 2.0 unless E1 at κ = 2.0 has < 15,000 development events, in which case κ = 1.5.
 
-**Decision.** —
+**Result (2026-10-23, run once; low-based events, H = 20, development, 341,776 landmarks; τ = 20; 200 calendar-month block-bootstrap replicates; `results/design/P3_sigma_concordance.csv`).**
+
+| Event | Dev events (rate) | Random-walk mean P (trailing σ) | σ-only Uno's C [95% CI] | Random-walk C |
+|---|---|---|---|---|
+| E1 κ = 1.5 | 68,199 (20.0%) | 16.4% | 0.369 [0.342, 0.400] | 0.500 |
+| **E1 κ = 2.0** | **33,446 (9.8%)** | 5.2% | **0.350 [0.320, 0.384]** | 0.500 |
+| E1 κ = 2.5 | 18,027 (5.3%) | 1.3% | 0.332 [0.301, 0.367] | 0.500 |
+| E2 (30%) | 73,096 (21.4%) | 23.1% | 0.674 [0.641, 0.701] | 0.674 |
+
+The random-walk probability of E1 is the same for every stock (so C = 0.5 by construction); for E2 it is monotone in σ (same C as σ).
+
+**Decision.** **E1, κ = 2.0** is the primary event; E2 is secondary. κ = 2.0 kept (33,446 ≥ 15,000).
+
+**Caveat recorded with the decision.** The rule assumed C ≥ 0.5. E1's σ-only C is *below* 0.5: high-σ stocks have **fewer** volatility-scaled crashes (relative to their own σ, calm stocks crash more often). σ therefore still ranks E1, in reverse. Under the stricter reading |C − 0.5|, E1 is also the less mechanical event (0.150 vs 0.174, gap 0.024 ≥ 0.02), so the decision does not depend on the reading. Consequence for the models: an inverse σ effect is expected for E1, and B1 (Cox on log σ) is not a trivial baseline for it.
 
 ---
 
@@ -146,7 +159,9 @@ Option (d) uses two non-volatility inputs. If it wins, H1 becomes "beyond a vola
 
 This set is **descriptive only**: no hypothesis test depends on it.
 
-**Decision.** —
+**Result (2026-10-23, `results/design/P6_eligible_per_year_n1500.csv`).** Random sample (seed 0) of 1,500 valid tickers of kind common / ADR / unknown from the 2026-10-22 Alpaca asset list, not in the panel; 1,478 returned bars (22 no data). Data under `data/derived/midcap_sample/n1500/`. Days counted from the 20th trading day of 2016 to 2026-10-21. Minimum eligible symbols on any day: **$10M: 462** (2016); **$20M: 344** (2016). Yearly minima for $20M rise from 344 (2016) to 601 (2026).
+
+**Decision.** **$20M** (min 344 ≥ 300 on every day of every year); with as-traded close ≥ $10.
 
 ---
 

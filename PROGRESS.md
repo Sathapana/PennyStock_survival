@@ -8,7 +8,12 @@
 
 **What this is:** Survival-analysis study of crash timing in the sibling project's point-in-time universe of volatile US small caps. Core question: does anything beat a volatility-forecast random-walk baseline (B2)? "Done" = Phase 9 report written, positive or negative.
 
-**▶ Next step:** Phase 4. Build the mid-cap reference set with the P6 thresholds (as-traded close ≥ $10, 20-day median dollar volume ≥ $20M, point-in-time) — the P6 sample of 1,478 symbols is already downloaded in `data/derived/midcap_sample/n1500/`; decide whether to download the full candidate list instead — then Kaplan-Meier curves of E1 (and E2): penny vs mid-cap, by year, by σ quintile. Exit: plots + table.
+**▶ Next step:** Phase 5. Baselines on development walk-forward (2018–2022, same protocol as P4): B0 (KM on training), B1 (Cox on log σ_t), B2 (HAR forecast → random-walk table → logistic recalibration refit on each training set; raw B2 reported too), level 1 (Student-t steps, ν fitted on development). Start a `trials_log.csv`. First measure the design effect of the *paired* Brier difference (model − B2) under month blocks. Exit: B2 calibration on development walk-forward reported.
+
+**Done & verified (Phase 4, 2026-10-23):**
+- `midcap.py`: `download` (SIP split + raw of all 3,534 exchange-listed candidates not in the panel, seeded from the P6 sample; 3,482 with bars) and `build` (ported quality pipeline via the new `quality.clean_panel`; bars identical to panel bars dropped: 17,396; mid-cap members = close_raw ≥ $10 and 20-bar median dollar volume ≥ $20M with σ defined, **from the combined set** so that panel stocks keep their mid-cap days — 12.5% of member-days; 937–1,932 members per day; 3.53M landmarks, 2.08M in development). Outputs in `data/derived/midcap/`.
+- `km.py`: discrete Kaplan-Meier (= lifelines), month-block bootstrap CIs (1,000 replicates), tables and 3 plots in `results/km/` (penny vs mid-cap; by year; by σ quintile). **Development landmarks only.**
+- Findings: E1 by 20 bars 9.8% penny vs **11.3% mid-cap** (overlapping CIs) — volatility-scaled crashes are not a penny phenomenon; E2 21.4% vs 3.4%. The close-only random walk gives 5.2% for E1. The inverse σ gradient of E1 appears in both sets (penny Q1 15.8% → Q5 2.4%; mid-cap 17.0% → 6.2%), consistent with volatility mean reversion: a high trailing σ overstates the coming σ, so the E1 threshold is too wide — exactly what a forecast (B2) should correct. Year-to-year swings are large (2018 and 2020 high, wide CIs).
 
 **Done & verified (Phase 3, 2026-10-23):**
 - `features.py` now builds all 22 frozen features: 15 ported + `adx_14`, `mfi_14`, `bb_width_20_2`, `macd_hist_12_26_9_over_atr_14` (TA-Lib 0.8.2) + `sigma_10_over_60`, `jump_count_60`, `max_abs_ret_z_20`, per series on full history. Definitions written in `PROJECT.md` §5 (details the frozen list left open).
@@ -43,7 +48,7 @@
 - Findings to carry into Phases 5–6: (1) σ ranks E1 *inversely* (Uno's C 0.35): calm stocks crash more relative to their own σ, so B1 is not trivial for E1. (2) The raw random walk under-predicts low-based E1 (8.6% vs 10.3%) — partly because it simulates closes only; Level 1 (Student-t) may help. (3) Design effect of the event rate ~585 under month blocks: measure the design effect of the *paired* Brier difference vs B2 early in Phase 5, it decides how informative Test B can be.
 - New frozen choice not in the draft spec: 1,000 bootstrap replicates for final CIs (design experiments used 200).
 - pandas < 3 (lifelines constraint). It did not hurt porting (Phase 1). Alternative if needed later: drop lifelines and use scikit-survival + statsmodels `PHReg`. Not decided.
-- `quality.py` and `download.py` are ported and unit-tested but not run end to end here (the raw bars stay in the sibling). Their first real run is on new data: forward test / mid-cap set (Phase 4). That run will also need an output location per data set, so new data does not mix with the copied panel.
+- `download.py` and the quality pipeline (`quality.clean_panel`) have now run end to end on the mid-cap download (Phase 4), into `data/derived/midcap/`. The forward test (Test B) will reuse them with its own output folder.
 
 **Key decisions (do not re-litigate):**
 - Separate project. Data copied with checksums, code ported, never import `penny_entry`.
@@ -56,7 +61,8 @@
 
 **Where things live:**
 - Spec `PROJECT.md` · problems `PROBLEMATICS.md` · data record `provenance.json` · inherited pipeline config `config/pipeline.yaml` · frozen config `config/frozen.yaml` · design runs `design_log.csv` + `results/design/` · model trials `trials_log.csv` (created at first model trial, Phase 5).
-- Derived outputs (git-ignored, reproducible): `data/derived/universe.parquet`, `features.parquet` (22 features), `landmarks_h20.parquet`, `event_counts.csv`, `midcap_sample/n1500/` (P6 download, 1,478 symbols, split + raw).
+- Derived outputs (git-ignored, reproducible): `data/derived/universe.parquet`, `features.parquet` (22 features), `landmarks_h20.parquet`, `event_counts.csv`, `midcap_sample/n1500/` (P6 download), `midcap/` (raw downloads, cleaned download panel, mid-cap universe, mid-cap and penny landmarks with E1/E2/E2b/E3).
+- Committed results: `results/design/` (P1–P7), `results/km/` (Phase 4 tables + plots).
 - Verify state: `git log --oneline`, `uv run pytest`, `uv run python -m penny_hazard.provenance verify`.
 
 ---
@@ -90,10 +96,10 @@ Each phase has an exit criterion. Do not start a phase before the previous one's
 - [x] `features.py`: 15 ported + 4 TA-Lib + 3 volatility dynamics, computed per series on full history
 - **Exit:** truncation test passes; ported features equal `sibling_features.parquet` ✅
 
-### Phase 4 — Descriptive Kaplan-Meier
-- [ ] Download the mid-cap reference set (P6 thresholds)
-- [ ] KM: penny vs mid-cap, by year, by σ quintile
-- **Exit:** plots + table
+### Phase 4 — Descriptive Kaplan-Meier ✅
+- [x] Download the mid-cap reference set (P6 thresholds)
+- [x] KM: penny vs mid-cap, by year, by σ quintile
+- **Exit:** plots + table ✅ (`results/km/`)
 
 ### Phase 5 — Baselines
 - [ ] B0 (KM), B1 (σ-only Cox), B2 (P4 forecast + Monte-Carlo first-passage table), level 1 (Student-t steps)
@@ -126,3 +132,4 @@ Each phase has an exit criterion. Do not start a phase before the previous one's
 - Phase 1 completed: five modules + tests ported; `config/pipeline.yaml` added; rebuilt universe and the 15 ported features both reproduce the sibling's files exactly.
 - Phase 2: events/evaluate/baselines/design written and tested; each outcome experiment (P1, P3, P4) run once at a committed state. P4's rule had no branch for "no option passes" — owner chose HAR + logistic recalibration. P5's first run crashed (IRLS memory); reworked to measure the fit alone and both solvers (compute only, no outcome). P6 downloaded 1,500 symbols from Alpaca (SIP). P7 found historical SIP quotes available on the free plan. Frozen config written; tag `spec-frozen` created and pushed to origin.
 - Phase 3 completed: 7 new features added and tested (truncation on real series, sibling equality, scale invariance); `data/derived/features.parquet` built.
+- Phase 4 completed: full mid-cap download (3,482 symbols), mid-cap set built including the panel's own mid-cap days (avoids dropping mid-caps that later collapsed), Kaplan-Meier tables + plots on development only. E1 is as frequent in mid-caps as in penny stocks; inverse σ gradient in both.

@@ -196,6 +196,14 @@ Measured on the 589,609 member-days: none of the 7 new features is missing; `max
 | 3 | Random survival forest (scikit-survival; trained on a subsample of ≤ 50k landmarks) | Non-linearity / interactions check |
 | 4 | DeepSurv (pycox) on the 22 features; WTTE-RNN (Weibull time-to-event recurrent network) re-implemented in PyTorch on the last 60 daily bars | Comparison only; must beat level 2 on validation to be discussed |
 
+- Level 0 results (Phase 4, development 2016–2022 only; `results/km/`): P(crash by 20 bars), Kaplan-Meier with 95% month-block bootstrap CI —
+
+  | | Penny (341,776 landmarks) | Mid-cap (2,053,631 landmarks) |
+  |---|---|---|
+  | E1 (κ = 2) | 9.8% [7.7, 12.2] | 11.3% [8.8, 14.3] |
+  | E2 (30%) | 21.4% [17.8, 25.1] | 3.4% [2.0, 5.2] |
+
+  Random walk on closes with the stock's own σ: 5.2% for E1. E1 falls steeply with σ quintile in **both** sets (penny 15.8% → 2.4%, mid-cap 17.0% → 6.2%); E2 rises with σ. Mid-cap set: close ≥ $10 and 20-bar median dollar volume ≥ $20M from (a) the copied penny panel's own mid-cap days (12.5% of member-days — stocks that later fell below $5) and (b) SIP downloads of the 3,534 other exchange-listed candidates (3,482 with bars), cleaned with the ported quality pipeline; 937–1,932 members per day.
 - Proportional-hazards check: Schoenfeld residuals; if violated, stratify by σ tercile.
 - Level 2 uses the same 22 features for every event; no per-event feature selection.
 - Discrete-time hazard: all development landmarks (P5, m = 1), lbfgs fit, standard errors from a chunked Hessian.

@@ -184,11 +184,16 @@ def penny_symbols() -> list[str]:
     return [s for s in penny["symbol"] if s in adjusted_ok]
 
 
-def main() -> None:
-    panel, counts = load_daily(penny_symbols())
+def clean_panel(
+    panel: pd.DataFrame, calendar: pd.DatetimeIndex | None = None
+) -> tuple[pd.DataFrame, pd.DatetimeIndex, int]:
+    """Series cuts, duplicate listings, bar flags, discontinuity cuts, missing days.
+
+    Returns (panel, calendar, duplicate bars dropped); the calendar is derived from
+    the panel unless given."""
     panel = add_series(panel)
     deduplicated = drop_duplicate_listings(panel)
-    counts["duplicate"] = len(panel) - len(deduplicated)
+    duplicates = len(panel) - len(deduplicated)
     panel = add_bar_flags(deduplicated)
     # Discontinuities (decided 2026-10-22, option A): a split artefact is a jump with no
     # volume spike — unadjusted reverse split, bankruptcy re-issue or bad print. Cut the
@@ -196,8 +201,14 @@ def main() -> None:
     discontinuity = panel["split_artefact"]
     panel = add_bar_flags(add_series(panel, cut_before=discontinuity))
     panel["discontinuity_cut"] = discontinuity.reindex(panel.index)
-    calendar = trading_calendar(panel)
+    calendar = trading_calendar(panel) if calendar is None else calendar
     panel = add_missing_days(panel, calendar)
+    return panel, calendar, duplicates
+
+
+def main() -> None:
+    panel, counts = load_daily(penny_symbols())
+    panel, calendar, counts["duplicate"] = clean_panel(panel)
     report = series_report(panel)
 
     DERIVED.mkdir(parents=True, exist_ok=True)

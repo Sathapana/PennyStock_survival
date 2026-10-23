@@ -2,7 +2,7 @@
 
 > Each open design question of `PROJECT.md` is written here as an experiment with a **decision rule fixed before it is run**.
 > All experiments belong to Phase 2 and must be closed before the tag `spec-frozen`.
-> Last updated: 2026-10-23
+> Last updated: 2026-10-23. **All experiments closed; frozen at tag `spec-frozen`.**
 
 ## Rules for every experiment
 
@@ -20,7 +20,7 @@
 | P2 | Horizon H = 20 or 10 bars? | P1 | Counts | **Closed: H = 20** |
 | P3 | Primary event: volatility-scaled E1 (κ = 2) or fixed 30% E2? | P1, P2 | Development, σ-only ranking | **Closed: E1, κ = 2.0** |
 | P4 | Which volatility forecast inside baseline B2? | P3 | Development walk-forward | **Closed: HAR + logistic recalibration** (owner decision on a rule gap) |
-| P5 | Training density: all landmarks or a subsample? | P2 | Compute only | Open |
+| P5 | Training density: all landmarks or a subsample? | P2 | Compute only | **Closed: m = 1 (lbfgs)** |
 | P6 | Mid-cap reference set thresholds | — | Counts (new download) | **Closed: $20M** |
 | P7 | Cost assumption for the risk-overlay book | — | External data (quotes) | **Closed: 3%** |
 
@@ -154,7 +154,17 @@ First choice by Brier: (c) HAR (lowest; (d) is not better). **No option passes t
 
 **Decision rule.** Smallest m (densest data) whose fit uses < 50% of the machine's RAM and takes < 30 min. Cox models and evaluation always use all landmarks.
 
-**Decision.** —
+**Result (2026-10-23, `results/design/P5_compute.csv`).** Machine: 16.7 GB RAM, 8 logical CPUs. 49 columns (intercept + 22 features + 26 spline columns), random normal features, random labels (p = 0.005), rows = min(H, n_follow) per development landmark (no outcome used). Peak = process working set of a worker that only builds and fits the model.
+
+| m | Rows | lbfgs (scikit-learn): time / peak | IRLS GLM (statsmodels): time / peak |
+|---|---|---|---|
+| 1 | 6,828,211 | 23 s / 5.8 GB | 380 s / 11.2 GB |
+| 2 | 3,422,395 | 11 s / 3.0 GB | 127 s / 11.6 GB |
+| 5 | 1,379,896 | 4 s / 1.3 GB | 35 s / 8.4 GB |
+
+A first run crashed (statsmodels IRLS at m = 1 in the same process as the loaded panel); the code was changed to measure the fit alone and to record failures, and both solvers were measured. The protocol names "a logistic model", not an implementation.
+
+**Decision.** **m = 1** (all landmarks), with an **lbfgs** fit (8.4 GB limit; IRLS fails it at m = 1). Standard errors for hazard ratios come from one chunked Hessian after the fit.
 
 ---
 

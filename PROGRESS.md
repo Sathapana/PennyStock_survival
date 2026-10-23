@@ -8,7 +8,15 @@
 
 **What this is:** Survival-analysis study of crash timing in the sibling project's point-in-time universe of volatile US small caps. Core question: does anything beat a volatility-forecast random-walk baseline (B2)? "Done" = Phase 9 report written, positive or negative.
 
-**▶ Next step:** Phase 2. Write `events.py` test-first (synthetic paths: crash on first bar, crash on last bar, no crash, series ends inside window, peak after t), then event counts per period, then experiments P1 → P7 from `PROBLEMATICS.md` logged in `design_log.csv`.
+**▶ Next step:** Phase 3. Extend `features.py` with the 4 TA-Lib features (ADX 14, MFI 14, Bollinger width (20, 2), MACD histogram (12, 26, 9) / ATR 14) and the 3 volatility-dynamics features (σ_10/σ_60, jump_count_60, max_abs_ret_z_20), computed per series on full history; names are fixed in `config/frozen.yaml` (`features`). Exit: truncation test passes for all 22; ported 15 still equal `sibling_features.parquet`.
+
+**Done & verified (Phase 2, 2026-10-23) — spec frozen (tag `spec-frozen`):**
+- `events.py` (test-first, 20 tests): landmarks (≥ 80 prior bars: 584,106 of 589,609 member-days), forward paths per series, first passage from a peak that starts at t (close or low), E1/E2/E2b/E3, censoring at min(H, n_follow), dead-series sensitivity, periods + purge. `uv run python -m penny_hazard.events` writes `data/derived/landmarks_h20.parquet` and `event_counts.csv` (all periods, H = 20 and 10, close-based).
+- `evaluate.py`: IPCW Brier, Uno's C, IPCW calibration (pooled rows), calendar-month block bootstrap; matches scikit-survival on test data. Survivors followed through H count as survivors at H (not censored).
+- `baselines.py`: Monte-Carlo drawdown first-passage table (one table in units of σ), EWMA / HAR inputs, HAR with smearing. Verified: first-bar = normal tail, brute-force agreement, slope 1.02 on a synthetic random walk.
+- `design.py`: P1–P7, decision rules as tested functions (`tests/test_design.py`); runs need a clean tree and append to `design_log.csv` (committed) with detail tables in `results/design/`.
+- Decisions (details in `PROBLEMATICS.md`, summary in `PROJECT.md` §1): P1 low-based; P2 H = 20; P3 E1 κ = 2.0 primary; P4 HAR + logistic recalibration (**owner decision on a rule gap, after seeing the result — flagged**); P5 all landmarks, lbfgs; P6 mid-cap $20M; P7 cost 3%.
+- `config/frozen.yaml` complete (splits, landmarks, events, B2, training, 22 feature names, evaluation, decision rule, overlay). 109 tests pass.
 
 **Done & verified (Phase 1, 2026-10-23):**
 - Ported from sibling commit `1c7094c` into `penny_hazard`: `download.py`, `reference.py`, `quality.py`, `universe.py`, `features.py` (= `triggers.add_trigger_features` + LR `features.py`), with tests (`test_download`, `test_reference`, `test_quality`, `test_universe`, `test_features`, `test_config`). 52 tests pass under pandas 2.3.3 (about 40 s, including two full-data tests).
@@ -26,7 +34,8 @@
 **In progress:** none.
 
 **Blockers / open questions:**
-- Design questions P1–P7: `PROBLEMATICS.md` (to settle in Phase 2).
+- Findings to carry into Phases 5–6: (1) σ ranks E1 *inversely* (Uno's C 0.35): calm stocks crash more relative to their own σ, so B1 is not trivial for E1. (2) The raw random walk under-predicts low-based E1 (8.6% vs 10.3%) — partly because it simulates closes only; Level 1 (Student-t) may help. (3) Design effect of the event rate ~585 under month blocks: measure the design effect of the *paired* Brier difference vs B2 early in Phase 5, it decides how informative Test B can be.
+- New frozen choice not in the draft spec: 1,000 bootstrap replicates for final CIs (design experiments used 200).
 - pandas < 3 (lifelines constraint). It did not hurt porting (Phase 1). Alternative if needed later: drop lifelines and use scikit-survival + statsmodels `PHReg`. Not decided.
 - `quality.py` and `download.py` are ported and unit-tested but not run end to end here (the raw bars stay in the sibling). Their first real run is on new data: forward test / mid-cap set (Phase 4). That run will also need an output location per data set, so new data does not mix with the copied panel.
 
@@ -40,8 +49,8 @@
 - Design questions are settled only by `PROBLEMATICS.md` experiments with rules written first.
 
 **Where things live:**
-- Spec `PROJECT.md` · problems `PROBLEMATICS.md` · data record `provenance.json` · inherited pipeline config `config/pipeline.yaml` · frozen config `config/frozen.yaml` (Phase 2) · logs `design_log.csv`, `trials_log.csv` (created at first run).
-- Derived outputs (git-ignored, reproducible): `data/derived/universe.parquet`, `data/derived/features_ported.parquet`.
+- Spec `PROJECT.md` · problems `PROBLEMATICS.md` · data record `provenance.json` · inherited pipeline config `config/pipeline.yaml` · frozen config `config/frozen.yaml` · design runs `design_log.csv` + `results/design/` · model trials `trials_log.csv` (created at first model trial, Phase 5).
+- Derived outputs (git-ignored, reproducible): `data/derived/universe.parquet`, `features_ported.parquet`, `landmarks_h20.parquet`, `event_counts.csv`, `midcap_sample/n1500/` (P6 download, 1,478 symbols, split + raw).
 - Verify state: `git log --oneline`, `uv run pytest`, `uv run python -m penny_hazard.provenance verify`.
 
 ---
@@ -64,12 +73,12 @@ Each phase has an exit criterion. Do not start a phase before the previous one's
 - [x] Rebuild universe from the copied panel
 - **Exit:** ported tests pass; rebuilt universe equals `universe.parquet` ✅ (exact)
 
-### Phase 2 — Events and design decisions
-- [ ] `events.py` test-first (synthetic paths: crash on first bar, crash on last bar, no crash, series ends inside window, peak after t)
-- [ ] Event counts per period
-- [ ] Experiments P1 → P2 → P3 → P4 → P5, then P6, P7 (`PROBLEMATICS.md`), logged in `design_log.csv`
-- [ ] Write `config/frozen.yaml`; update `PROJECT.md`; tag `spec-frozen`
-- **Exit:** every experiment has a decision; tag pushed
+### Phase 2 — Events and design decisions ✅
+- [x] `events.py` test-first (synthetic paths: crash on first bar, crash on last bar, no crash, series ends inside window, peak after t)
+- [x] Event counts per period
+- [x] Experiments P1 → P2 → P3 → P4 → P5, then P6, P7 (`PROBLEMATICS.md`), logged in `design_log.csv`
+- [x] Write `config/frozen.yaml`; update `PROJECT.md`; tag `spec-frozen`
+- **Exit:** every experiment has a decision ✅; tag created (push: see session log)
 
 ### Phase 3 — Features
 - [ ] `features.py`: 15 ported + 4 TA-Lib + 3 volatility dynamics, computed per series on full history
@@ -109,3 +118,4 @@ Each phase has an exit criterion. Do not start a phase before the previous one's
 - Wrote `PROJECT.md` (draft) and `PROBLEMATICS.md`.
 - Phase 0 completed: package scaffolded, dependencies locked (pandas < 3 forced by lifelines 0.30.3), data copied and verified.
 - Phase 1 completed: five modules + tests ported; `config/pipeline.yaml` added; rebuilt universe and the 15 ported features both reproduce the sibling's files exactly.
+- Phase 2: events/evaluate/baselines/design written and tested; each outcome experiment (P1, P3, P4) run once at a committed state. P4's rule had no branch for "no option passes" — owner chose HAR + logistic recalibration. P5's first run crashed (IRLS memory); reworked to measure the fit alone and both solvers (compute only, no outcome). P6 downloaded 1,500 symbols from Alpaca (SIP). P7 found historical SIP quotes available on the free plan. Frozen config written; tag `spec-frozen` created.

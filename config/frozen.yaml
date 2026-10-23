@@ -1,5 +1,6 @@
 # Study configuration (PROJECT.md, PROBLEMATICS.md).
-# DRAFT until the tag `spec-frozen`; after the tag nothing in this file changes.
+# FROZEN 2026-10-23 at the tag `spec-frozen` (end of Phase 2). Nothing here changes.
+# Decisions: PROBLEMATICS.md P1-P7; runs: design_log.csv, results/design/.
 # Inherited data/universe settings live in config/pipeline.yaml.
 
 splits:
@@ -32,6 +33,39 @@ baseline_b2:                                # P4 decided 2026-10-23 (owner decis
   recalibration: logistic                   # intercept + slope on logit(p), refit on each training set
   report_raw: true                          # un-recalibrated B2 also reported
 
-overlay:                                    # P7 decided 2026-10-23
-  round_trip_cost: 0.03
+training:                                   # P5 decided 2026-10-23
+  landmark_every_m: 1                       # all development landmarks (6.83M person-period rows)
+  logistic_solver: lbfgs                    # scikit-learn, no penalty; SEs from a chunked Hessian
+  # statsmodels IRLS GLM peaks at 11.2 GB at m = 1 (> 50% of 16.7 GB RAM): not used
+
+features:                                   # PROJECT.md section 5, frozen list of 22
+  ported: [sigma, log_rvol, clv, gap, ret_1_z, ret_5_z, ret_20_z, drawdown_20,
+           breakout_20, breakout_55, dist_ma200, log_price, log_dollar_volume,
+           vol_rank_pct, market_regime]
+  talib: [adx_14, mfi_14, bb_width_20_2, macd_hist_12_26_9_over_atr_14]
+  volatility_dynamics: [sigma_10_over_60, jump_count_60, max_abs_ret_z_20]
+
+evaluation:                                 # PROJECT.md section 7
+  primary_metric: ipcw_brier_at_horizon
+  censoring_estimator: kaplan_meier_on_training
+  c_index: uno_ipcw
+  c_index_tau: 20
+  auc_at: [5, 20]
+  bootstrap: calendar_month_blocks
+  bootstrap_replicates: 1000
+  ci_level: 0.95
+
+decision_rule:                              # PROJECT.md section 7.3
+  compare_with: B2                          # recalibrated (P4)
+  brier_ci_excludes_zero: true              # model better than B2
+  calibration_slope: [0.8, 1.2]
+  periods: [validation, test_a, test_b]     # Test A and Test B run once each
+
+overlay:
+  round_trip_cost: 0.03                     # P7 decided 2026-10-23
   cost_sensitivity: [0.01, 0.05]
+  holding_bars: 20
+  entry: next_open
+  rules: [R0_equal, R1_inverse_vol, R2_exclude_top_decile, R3_R1_plus_R2]
+  comparison: R3_vs_R1
+  cvar_level: 0.05

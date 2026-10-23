@@ -4,7 +4,7 @@ Guidance for Claude Code (and any collaborator) working in this repository.
 
 ## Project status
 
-**Phase 1 complete (2026-10-23). Spec is a DRAFT until the tag `spec-frozen` (end of Phase 2).**
+**Phase 2 complete (2026-10-23). Spec FROZEN at tag `spec-frozen`: `config/frozen.yaml`, `PROJECT.md` and the PROBLEMATICS decisions do not change.**
 
 Research question: for a volatile US small cap ($0.50–$5) on a given day, what is the probability of a crash within the next 20 trading days, and does anything predict it better than a **volatility forecast plugged into a random walk** (baseline B2)? "Nothing beats B2" is an equally valid outcome.
 
@@ -25,6 +25,9 @@ Work phase by phase. Do not start a phase before the previous one's exit criteri
 uv sync                                          # build the env from uv.lock (committed)
 uv run python -m penny_hazard.provenance verify  # checksums + row counts of copied data
 uv run python -m penny_hazard.provenance copy    # (re)copy from ../PenyStock_prediction; refuses to overwrite without --force
+uv run python -m penny_hazard.universe           # rebuild universe -> data/derived/, compare with the copy
+uv run python -m penny_hazard.events             # landmarks + event counts -> data/derived/
+uv run python -m penny_hazard.design pN          # design experiment N (needs a clean git tree; appends design_log.csv)
 uv run pytest                                    # all tests
 uv run ruff check . && uv run ruff format .
 uv run jupyter lab

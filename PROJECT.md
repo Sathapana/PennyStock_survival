@@ -1,7 +1,7 @@
 # Penny Stock Crash Hazard — Project Specification
 
 > Research project: for a volatile US small cap ($0.50–$5) on a given day, what is the probability that it **crashes within the next 20 trading days** — and does anything predict that risk better than a **volatility forecast plugged into a random walk**?
-> Status: **DRAFT — not frozen.** Freeze point = tag `spec-frozen` at the end of Phase 2 (§12), before any model is fitted.
+> Status: **FROZEN 2026-10-23** at tag `spec-frozen` (end of Phase 2), before any model with the features was fitted. Machine-readable: `config/frozen.yaml`. Design decisions: `PROBLEMATICS.md` (summary below).
 > Last updated: 2026-10-23
 
 ---
@@ -34,6 +34,20 @@ Why this target, after a negative entry-timing result: price *direction* is clos
 - **Delisting is not a target event**: Alpaca's inactive-asset list has no delistings in 2023–24, and delistings mix failures with acquisitions (no reason code). It is handled as censoring (§4.4).
 - No fundamentals in the main study. Point-in-time fundamentals and filing events from SEC EDGAR are a **separate, later extension** (§10). FMP (Financial Modeling Prep) free tier is ruled out: 250 calls/day, weak delisted coverage, and its profile / shares-outstanding fields are not point-in-time.
 - Deep learning is a comparison point, not the core approach (interpretability first).
+
+### Design decisions (Phase 2, `PROBLEMATICS.md`, runs in `design_log.csv`)
+
+| Id | Decision | Basis |
+|---|---|---|
+| P1 | **Low-based** drawdown (close-based = sensitivity) | Bad prints 1.5% of low-only events (< 15%) |
+| P2 | **H = 20** (H = 10 = sensitivity) | ≥ 1,000 projected Test B events for both candidates |
+| P3 | Primary **E1, κ = 2.0**; E2 secondary | σ-only Uno's C 0.350 (E1) vs 0.674 (E2); E1's C is below 0.5 (inverse σ effect), and E1 is also less mechanical on \|C − 0.5\| |
+| P4 | B2 = **HAR + logistic recalibration** | No forecast passed the slope band (0.08–0.14); recalibration chosen by the project owner after seeing the result (rule gap) — flagged |
+| P5 | **All landmarks** (m = 1), lbfgs logistic fit | 23 s, 5.8 GB peak (limit 8.4 GB); IRLS needs 11.2 GB |
+| P6 | Mid-cap reference: close ≥ $10, median dollar volume ≥ **$20M** | ≥ 344 eligible symbols every day (sample of 1,500) |
+| P7 | Overlay cost **3%** (1%, 5% sensitivity) | Measured 1.72% (median spread 0.72% + 1% slippage), within a factor 2 |
+
+Known weakness recorded at the freeze: the design effect of the event rate under month blocks is ~585 (P2), so Test B (~6 months) carries few effective months; the paired Brier difference vs B2 should have a much smaller design effect (measured in Phase 5).
 
 ---
 
@@ -175,6 +189,7 @@ Rules:
 
 - Proportional-hazards check: Schoenfeld residuals; if violated, stratify by σ tercile.
 - Level 2 uses the same 22 features for every event; no per-event feature selection.
+- Discrete-time hazard: all development landmarks (P5, m = 1), lbfgs fit, standard errors from a chunked Hessian.
 
 ---
 
@@ -201,7 +216,7 @@ Rules:
 | Calibration of 1 − S(20): decile reliability plot, calibration slope and intercept | Required — the overlay uses probabilities |
 | Per-year breakdown | Regime artefacts |
 
-Every metric gets a 95% **moving block bootstrap** CI (blocks = calendar months of the landmark date). Reported as differences vs B2.
+Every metric gets a 95% **block bootstrap** CI (blocks = calendar months of the landmark date, 1,000 replicates). Reported as differences vs B2.
 
 ### 7.3 Decision rule (fixed now)
 
@@ -215,7 +230,7 @@ Every trial (event × model × setting × period) is appended to `trials_log.csv
 
 The original framing's rule "halve the position if S(5) < 40%" would almost never fire: the 5-day base rate of a 30% dump is ~2%. Replaced by **relative** thresholds fixed on validation.
 
-- **Reference book:** every landmark is a hypothetical entry at the t+1 open, held 20 bars (no barriers), 3% round-trip cost — the same cost convention as the sibling.
+- **Reference book:** every landmark is a hypothetical entry at the t+1 open, held 20 bars (no barriers), 3% round-trip cost — the same cost convention as the sibling; P7 measured 1.72% (median quoted spread 0.72% + 0.5% slippage per side), so 3% is conservative; 1% and 5% are sensitivity runs.
 - **Rules compared:** R0 equal weight · R1 inverse-volatility weight (σ̂ from B2) · R2 exclude the top decile of predicted P(E1 by 20) · R3 = R1 + R2.
 - **Metrics:** mean return per trade, expected shortfall at 5% (CVaR, the mean of the worst 5% of trades), share of trades losing ≥ 30%, max drawdown of the daily book, all with block-bootstrap CIs.
 - **Pre-registered comparison:** R3 vs R1. The overlay "works" if CVaR improves with the CI excluding 0 and the mean return is not lower.

@@ -54,14 +54,22 @@ TEST_B_MONTHS = 6
 # --------------------------------------------------------------------------- data
 
 
-def build_frames(config: dict) -> dict[str, pd.DataFrame]:
-    """One frame per event: development landmarks with outcome and baseline inputs."""
-    from penny_hazard.design import development, volatility_inputs
+def build_frames(
+    config: dict,
+    periods: tuple[str, ...] = ("development",),
+    with_features: bool = False,
+) -> dict[str, pd.DataFrame]:
+    """One frame per event: landmarks of `periods` (window inside the period, at least
+    one follow-up bar) with outcome, baseline inputs and, optionally, the 22 features."""
+    from penny_hazard.design import volatility_inputs
+    from penny_hazard.features import FEATURES
 
     cfg = config["events"]
     horizon = cfg["horizon"]
     lm, paths = ev.landmark_table(config, horizon)
-    keep = development(lm)
+    keep = (
+        lm["period"].isin(periods) & ~lm["purged"] & (lm["n_follow"] > 0)
+    ).to_numpy()
     lm = lm[keep].reset_index(drop=True)
     paths = {k: v[keep] for k, v in paths.items()}
     events = ev.event_columns(
@@ -69,11 +77,12 @@ def build_frames(config: dict) -> dict[str, pd.DataFrame]:
     )
     panel, universe, _ = ev.load_inputs()
     inputs = volatility_inputs(lm, panel, universe)
+    columns = [f for f in FEATURES if f != "sigma"] if with_features else ["ret_1_z"]
     features = pd.read_parquet(
         ROOT / "data" / "derived" / "features.parquet",
-        columns=["series", "date", "ret_1_z"],
+        columns=["series", "date", *columns],
     )
-    base = lm[["series", "date", "window_end", "sigma"]].copy()
+    base = lm[["series", "date", "window_end", "period", "sigma"]].copy()
     base = pd.concat([base, inputs], axis=1)
     base["fwd_var"] = forward_variance(paths["c0"], paths["close"])
     base = base.merge(features, on=["series", "date"], how="left")
@@ -117,16 +126,18 @@ def default_models(horizon: int, n_paths: int = 1_000_000) -> list:
 
 
 def walk_forward(
-    frame: pd.DataFrame, models: list, horizon: int, years=FOLD_YEARS
+    frame: pd.DataFrame, models: list, horizon: int, years=FOLD_YEARS, splits=None
 ) -> dict:
-    """Pooled out-of-sample predictions and per-row Brier terms for every model."""
+    """Pooled out-of-sample predictions and per-row Brier terms for every model.
+
+    `splits` (label, train mask, test mask) replaces the yearly folds when given."""
     out = {
         "rows": [],
         "pred": {m.name: [] for m in models},
         "brier": {m.name: [] for m in models},
         "fits": [],
     }
-    for year, train, test in folds(frame, years):
+    for year, train, test in splits if splits is not None else folds(frame, years):
         tr, te = frame[train], frame[test]
         g = censoring_km(tr["time"], tr["event"], horizon=horizon)
         time, event = te["time"].to_numpy(), te["event"].to_numpy()
@@ -161,7 +172,7 @@ def walk_forward(
             if getattr(model, "coefs", None):
                 fit["recal_a20"], fit["recal_b20"] = model.coefs[-1]
             out["fits"].append(fit)
-        out.setdefault("g", []).append(g)
+        out.setdefault("g", {})[year] = g
     out["rows"] = pd.concat(out["rows"], ignore_index=True)
     out["pred"] = {k: np.vstack(v) for k, v in out["pred"].items()}
     out["brier"] = {k: np.vstack(v) for k, v in out["brier"].items()}
@@ -174,9 +185,9 @@ def walk_forward(
 def per_year_metrics(run: dict, horizon: int) -> pd.DataFrame:
     rows = run["rows"]
     out = []
-    for i, year in enumerate(sorted(rows["year"].unique())):
+    for year in rows["year"].unique():
         sel = (rows["year"] == year).to_numpy()
-        g = run["g"][i]
+        g = run["g"][year]
         time, event = (
             rows.loc[sel, "time"].to_numpy(),
             rows.loc[sel, "event"].to_numpy(),
@@ -208,7 +219,7 @@ def per_year_metrics(run: dict, horizon: int) -> pd.DataFrame:
 def pooled_calibration(run: dict, name: str, horizon: int) -> tuple[dict, pd.DataFrame]:
     rows = run["rows"]
     parts = []
-    for i, year in enumerate(sorted(rows["year"].unique())):
+    for year in rows["year"].unique():
         sel = (rows["year"] == year).to_numpy()
         parts.append(
             calibration_rows(
@@ -217,7 +228,7 @@ def pooled_calibration(run: dict, name: str, horizon: int) -> tuple[dict, pd.Dat
                 run["pred"][name][sel, -1],
                 t=horizon,
                 horizon=horizon,
-                g=run["g"][i],
+                g=run["g"][year],
             )
         )
     pooled = {k: np.concatenate([p[k] for p in parts]) for k in ("y", "p", "w")}

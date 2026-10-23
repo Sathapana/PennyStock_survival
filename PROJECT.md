@@ -219,6 +219,20 @@ Measured on the 589,609 member-days: none of the 7 new features is missing; `max
 - Level 2 uses the same 22 features for every event; no per-event feature selection.
 - Discrete-time hazard: all development landmarks (P5, m = 1), lbfgs fit, standard errors from a chunked Hessian.
 
+### 6.1 Level 2 protocol (written 2026-10-23, committed before any level-2 model saw an outcome)
+
+Implementation: `src/penny_hazard/models.py`. Steps run once each, in this order, at a clean committed state:
+
+1. **Proportional-hazards check** (`models ph-check`): Cox on the 22 features fitted to all development landmarks (windows inside 2016–2022), scaled Schoenfeld residuals vs rank of time, per covariate. **Violated** if any covariate has p < 0.05 / 22. If violated, the Cox candidate for that event is **stratified by σ tercile** (edges from the training set) — a rule, not an extra candidate.
+2. **Candidates (two per event, same 22 features for E1 and E2):**
+   - Cox PH (lifelines, Efron ties), stratified or not per step 1.
+   - Discrete-time hazard: person-period rows (bars 1..T of each training landmark), unpenalized logistic (lbfgs): logit h(k|x) = η(x) + γ(k); cubic B-spline in k (5 knots); cubic B-splines (3 quantile knots) for 5 main features fixed a priori — `sigma` (volatility level), `sigma_10_over_60` (volatility regime), `ret_20_z` (momentum), `drawdown_20` (drawdown), `log_dollar_volume` (liquidity) — and the other 17 features linear.
+   - Preprocessing per training set (ported from the sibling): winsorize at training 1% / 99%, median-impute with missing flags, standardize.
+3. **Development walk-forward** (`models develop`): folds 2018–2022 as in Phase 5, both candidates vs B2 (recalibrated). Reported; nothing is selected here.
+4. **Validation** (`models validate`, **run once**): every model (baselines B0, B1, B2 raw / recalibrated, level 1 raw / recalibrated, and both candidates) fitted on all development landmarks; evaluated on validation landmarks (window inside 2023–2024) dated from the 21st trading day of 2023 (20-bar embargo). **Selection:** the candidate with the lowest validation IPCW Brier at k = 20, per event. **Decision (§7.3):** the selected candidate adds value if its Brier difference vs B2 (recalibrated) has a 95% month-block bootstrap CI (1,000 replicates) entirely below 0 **and** its calibration slope lies in [0.8, 1.2]. E1 is the primary result, E2 secondary. All models × events are logged in `trials_log.csv`.
+
+Validation both selects and tests, so its result is optimistic by construction; Test A and Test B (each run once, Phase 9) are the confirmatory tests of the selected model.
+
 ---
 
 ## 7. Validation and evaluation

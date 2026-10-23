@@ -14,6 +14,7 @@ Documents, in reading order:
 - `PROGRESS.md`: handoff log. Current state, **Next step**, key decisions ("do not re-litigate"), roadmap, session log. Read it first; update it at the end of every session.
 - `PROJECT.md`: specification (data, universe, events, features, models, validation, overlay, bias checklist).
 - `PROBLEMATICS.md`: open design questions P1–P7, each settled by an experiment with a decision rule written before it runs.
+- `APPROACHES.md`: Phase 7 methods and protocol (RSF, DeepSurv, WTTE-RNN), written before any Phase 7 fit.
 - `PROVENANCE.md` / `provenance.json`: copied data, sibling commit, SHA-256, row counts.
 - `config/pipeline.yaml`: data/universe settings inherited unchanged from the sibling's `grid.yaml`; read by the ported modules. Never edit.
 

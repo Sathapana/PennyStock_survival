@@ -8,7 +8,7 @@
 
 **What this is:** Survival-analysis study of crash timing in the sibling project's point-in-time universe of volatile US small caps. Core question: does anything beat a volatility-forecast random-walk baseline (B2)? "Done" = Phase 9 report written, positive or negative.
 
-**▶ Next step:** Phase 7 is optional (RSF / DeepSurv / WTTE-RNN, comparison with level 2 on validation): the owner decides whether to run it or go straight to Phase 8 (risk overlay on validation, R3 vs R1 with CIs). Validation has now been used for model selection; any Phase 7 model is compared there but cannot replace the pre-registered selection for the H1 test.
+**▶ Next step:** Phase 7 (owner chose to run it). Methods and protocol drafted in `APPROACHES.md` (RSF, own-PyTorch stratified DeepSurv with Efron ties, WTTE-RNN on 6 bar channels; tuning on a 2021–22 inner split of development; "beats level 2" rule in §2.5). Protocol committed; next: write the Phase 7 code and tests (§4, §7), commit, then run compute-check → tune → develop → validate (once). Validation has now been used for model selection; any Phase 7 model is compared there but cannot replace the pre-registered selection for the H1 test.
 
 **Done & verified (Phase 6, 2026-10-23):**
 - `models.py`: `Preprocessor` (ported: winsorize 1/99%, median impute + flags, standardize), `CoxFeatures` (lifelines, optional σ-tercile strata), `ph_test` (scaled Schoenfeld vs rank of time), `DiscreteHazard` (person-period, splines for k and 5 fixed features, chunked-Hessian SEs), runners `ph-check`, `develop`, `validate`. Protocol in `PROJECT.md` §6.1 committed before any outcome.

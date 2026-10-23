@@ -2,7 +2,7 @@
 
 > Methods and protocol for Phase 7, **written before any Phase 7 model is fitted** and committed before the first outcome run.
 > Specification: `PROJECT.md` §6 (levels 3–4) · Level 2 protocol: `PROJECT.md` §6.1 · Decision rule: `PROJECT.md` §7.3
-> Status: **binding** — committed 2026-10-23, before any Phase 7 code was written or any Phase 7 model fitted. Changes after this commit are listed below with their date and reason, and only before the step they affect.
+> Status: **binding; phase deferred** (2026-10-23, see Amendments) — committed 2026-10-23, before any Phase 7 code was written or any Phase 7 model fitted. Changes after this commit are listed below with their date and reason, and only before the step they affect.
 > Last updated: 2026-10-23
 
 ---
@@ -266,6 +266,8 @@ Changes after the binding commit (`bb78f0f`), each dated and made before the ste
   2. Step 0 times **partial fits** on each event's tune-train set: RSF one full fit at the most expensive grid point (min_samples_leaf 50, max_features 0.5) plus prediction on 5,000 landmarks; DeepSurv 5 full-batch steps and one monitor pass of the largest network (2 × 64); WTTE-RNN one epoch and one monitor pass of the largest network (hidden 64). Estimates use the maximum step / epoch counts (1,000 / 40), so they are upper bounds; neural-network cost is taken as proportional to training rows, RSF fit cost as fixed (50k subsample).
   3. WTTE-RNN's head bounds β with `clamp(softplus(b), 0.05, 5)` as written in §3.3; the head is initialized at α = α₀, β = 1.
   4. The B2 (recalibrated) and level-2 models are refitted inside the Phase 7 develop and validate runs to obtain paired per-landmark Brier terms; they are deterministic, are not logged again as trials, and the validate run prints their difference from the Phase 6 validation numbers (expected 0).
+
+- **2026-10-23, step 0 stopped; phase deferred (owner decision, no outcome seen):** step 0 was stopped after 35 minutes, still inside the first RSF timing fit (E1, most expensive grid point); nothing was written. The §6.2 estimate for RSF ("minutes per fit") was wrong by more than an order of magnitude. Phase 7 is deferred as a **perspective, to be run later as a Google Colab notebook** (paid subscription). When resumed: §6.1–6.3 apply with Colab as the machine for **all three models**, step 0 is re-run there first, and any change to the RSF grid, tree count or subsample is recorded here, dated, before step 1. Until then no Phase 7 model is fitted on outcomes.
 
 ## References
 

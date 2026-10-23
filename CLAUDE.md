@@ -4,7 +4,7 @@ Guidance for Claude Code (and any collaborator) working in this repository.
 
 ## Project status
 
-**Phase 6 complete (2026-10-23). Spec FROZEN at tag `spec-frozen`: `config/frozen.yaml`, `PROJECT.md` and the PROBLEMATICS decisions do not change.**
+**Phase 6 complete (2026-10-23); Phase 7 deferred (later, Google Colab notebook); next Phase 8. Spec FROZEN at tag `spec-frozen`: `config/frozen.yaml`, `PROJECT.md` and the PROBLEMATICS decisions do not change.**
 
 Research question: for a volatile US small cap ($0.50–$5) on a given day, what is the probability of a crash within the next 20 trading days, and does anything predict it better than a **volatility forecast plugged into a random walk** (baseline B2)? "Nothing beats B2" is an equally valid outcome.
 
@@ -14,7 +14,7 @@ Documents, in reading order:
 - `PROGRESS.md`: handoff log. Current state, **Next step**, key decisions ("do not re-litigate"), roadmap, session log. Read it first; update it at the end of every session.
 - `PROJECT.md`: specification (data, universe, events, features, models, validation, overlay, bias checklist).
 - `PROBLEMATICS.md`: open design questions P1–P7, each settled by an experiment with a decision rule written before it runs.
-- `APPROACHES.md`: Phase 7 methods and protocol (RSF, DeepSurv, WTTE-RNN), written before any Phase 7 fit.
+- `APPROACHES.md`: Phase 7 methods and protocol (RSF, DeepSurv, WTTE-RNN), written before any Phase 7 fit. Phase deferred: to run later as a Google Colab notebook.
 - `PROVENANCE.md` / `provenance.json`: copied data, sibling commit, SHA-256, row counts.
 - `config/pipeline.yaml`: data/universe settings inherited unchanged from the sibling's `grid.yaml`; read by the ported modules. Never edit.
 
@@ -36,6 +36,7 @@ uv run python -m penny_hazard.walkforward        # baselines, development walk-f
 uv run python -m penny_hazard.models ph-check     # Schoenfeld PH check (slow: ~2 h) -> results/models/
 uv run python -m penny_hazard.models develop      # level 2 vs B2 on the development walk-forward (clean tree)
 uv run python -m penny_hazard.models validate     # level 2 selection + decision rule on validation (RUN ONCE, done)
+# Phase 7 (deferred; to run later on Google Colab):
 uv run python -m penny_hazard.phase7 compute-check # Phase 7 step 0: timing + placement (no outcome)
 uv run python -m penny_hazard.phase7 tune         # Phase 7 tuning on the 2021-22 inner split (development)
 uv run python -m penny_hazard.phase7 develop      # Phase 7 walk-forward vs B2 and level 2

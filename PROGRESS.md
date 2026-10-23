@@ -8,7 +8,9 @@
 
 **What this is:** Survival-analysis study of crash timing in the sibling project's point-in-time universe of volatile US small caps. Core question: does anything beat a volatility-forecast random-walk baseline (B2)? "Done" = Phase 9 report written, positive or negative.
 
-**▶ Next step:** Phase 7 (owner chose to run it). Methods and protocol drafted in `APPROACHES.md` (RSF, own-PyTorch stratified DeepSurv with Efron ties, WTTE-RNN on 6 bar channels; tuning on a 2021–22 inner split of development; "beats level 2" rule in §2.5). Protocol committed; next: write the Phase 7 code and tests (§4, §7), commit, then run compute-check → tune → develop → validate (once). Validation has now been used for model selection; any Phase 7 model is compared there but cannot replace the pre-registered selection for the H1 test.
+**▶ Next step:** Phase 8 — risk overlay on validation (`PROJECT.md` §8, `config/frozen.yaml` `overlay`): reference book = every landmark entered at the t+1 open, held 20 bars, 3% round-trip cost (1% / 5% sensitivity); rules R0 equal weight, R1 inverse-volatility (σ̂ from B2), R2 exclude the top decile of predicted P(E1 by 20), R3 = R1 + R2; pre-registered comparison **R3 vs R1** (CVaR 5% better with CI excluding 0 and mean return not lower). Write the overlay protocol details (which model supplies P(E1): the Phase 6 selected level-2 model) before running.
+
+**Phase 7 — deferred as a perspective (owner decision, 2026-10-23).** Not run; **no Phase 7 outcome was seen**. TODO later as a **Google Colab notebook** (owner has a paid subscription). Protocol `APPROACHES.md` (binding since `bb78f0f`; amendments at the end) and code/tests (`410b92b`: `sequences.py`, `flex.py`, `phase7.py`) are committed and stay valid. Why deferred: step 0 (`phase7 compute-check`, timing only) was stopped after 35 min still inside the first RSF timing fit (E1, 300 trees, min_samples_leaf 50, max_features 0.5, 50k landmarks, ~7 cores busy): scikit-survival's RSF is far slower than the "minutes per fit" estimate of §6.2, so RSF tuning + walk-forward could exceed 10 hours locally. For the Colab run: (1) re-run step 0 there and record any grid / subsample change for RSF as a dated amendment **before** tuning; (2) the notebook needs the derived inputs uploaded (landmark frames with features and outcomes, WTTE sequences) — build them locally from the committed code and record SHA-256 as in §6.5; (3) RSF is CPU-bound (no GPU benefit) — use a high-CPU runtime; (4) also add saving of the fitted Phase 7 models and validation predictions. Phase 7 never changes the H1 selection (level 2, Phase 6).
 
 **Done & verified (Phase 6, 2026-10-23):**
 - `models.py`: `Preprocessor` (ported: winsorize 1/99%, median impute + flags, standardize), `CoxFeatures` (lifelines, optional σ-tercile strata), `ph_test` (scaled Schoenfeld vs rank of time), `DiscreteHazard` (person-period, splines for k and 5 fixed features, chunked-Hessian SEs), runners `ph-check`, `develop`, `validate`. Protocol in `PROJECT.md` §6.1 committed before any outcome.
@@ -122,7 +124,9 @@ Each phase has an exit criterion. Do not start a phase before the previous one's
 - [x] Cox PH (Schoenfeld check) and discrete-time hazard; walk-forward on development; select on validation
 - **Exit:** decision rule §7.3 applied; all trials logged ✅ (E1: no; E2: yes)
 
-### Phase 7 — Optional: RSF, DeepSurv, WTTE-RNN
+### Phase 7 — Optional: RSF, DeepSurv, WTTE-RNN ⏸ deferred (perspective)
+- [x] Protocol `APPROACHES.md` + code and tests (`410b92b`)
+- [ ] Run later as a Google Colab notebook (owner, paid subscription): step 0 on Colab → tune → develop → validate (once)
 - **Exit:** compared with level 2 on validation
 
 ### Phase 8 — Risk overlay (validation)
@@ -148,3 +152,4 @@ Each phase has an exit criterion. Do not start a phase before the previous one's
 - Phase 4 completed: full mid-cap download (3,482 symbols), mid-cap set built including the panel's own mid-cap days (avoids dropping mid-caps that later collapsed), Kaplan-Meier tables + plots on development only. E1 is as frequent in mid-caps as in penny stocks; inverse σ gradient in both.
 - Phase 5 completed: six baselines × two events on the development walk-forward, run once at commit `d94e652` (trials 1–12). B2 recalibrated is calibrated in slope (0.99, E1); level 1 (Student-t) beats it in Brier but fails the slope band; paired design effect 60–150.
 - Phase 6 completed: PH violated for both events → σ-stratified Cox; row-order bug in stratified Cox predictions found on development and fixed (invalid trials 13–16 kept); validation run once: E1 (primary) does not add value (selected Cox fails the slope band, 0.75), E2 adds value (discrete-time hazard, Δ −0.0039, slope 0.97). Trials 13–36.
+- Phase 7: `APPROACHES.md` written and committed before any code (`bb78f0f`, pushed); code + tests (`410b92b`, 161 tests). Step 0 stopped after 35 min inside the first RSF timing fit; owner deferred Phase 7 to a later Google Colab notebook. Next: Phase 8.

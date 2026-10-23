@@ -162,3 +162,18 @@ def test_append_trials_numbers_rows(tmp_path):
     append_trials([row, row], "abc", path)
     append_trials([row], "abc", path)
     assert pd.read_csv(path)["trial"].tolist() == [1, 2, 3]
+
+
+@pytest.mark.skipif(
+    not (ev.ROOT / "data" / "derived" / "features.parquet").exists(),
+    reason="derived features not built",
+)
+def test_build_frames_carries_every_feature_by_name():
+    from penny_hazard.features import FEATURES
+    from penny_hazard.walkforward import build_frames
+
+    frames = build_frames(ev.load_config(), ("development",), with_features=True)
+    for frame in frames.values():
+        assert set(FEATURES) <= set(frame.columns)
+        assert not any(c.endswith(("_x", "_y")) for c in frame.columns)
+        assert frame["log_price"].notna().all()

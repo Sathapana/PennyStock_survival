@@ -85,6 +85,9 @@ def build_frames(
     base = lm[["series", "date", "window_end", "period", "sigma"]].copy()
     base = pd.concat([base, inputs], axis=1)
     base["fwd_var"] = forward_variance(paths["c0"], paths["close"])
+    # log_price / log_dollar_volume are also HAR liquidity inputs (same definition):
+    # keep the feature table's columns so every feature has its own name
+    base = base.drop(columns=[c for c in columns if c in base.columns])
     base = base.merge(features, on=["series", "date"], how="left")
     base["month"] = base["date"].dt.to_period("M").astype(str)
     frames = {}

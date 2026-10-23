@@ -8,7 +8,15 @@
 
 **What this is:** Survival-analysis study of crash timing in the sibling project's point-in-time universe of volatile US small caps. Core question: does anything beat a volatility-forecast random-walk baseline (B2)? "Done" = Phase 9 report written, positive or negative.
 
-**▶ Next step:** Phase 6. Interpretable models on the 22 features (`data/derived/features.parquet`): Cox PH (Schoenfeld check; stratify by σ tercile if violated) and the discrete-time hazard (person-period rows, all landmarks, lbfgs, splines for k and main features, clip features at training quantiles). Same walk-forward as Phase 5 (`walkforward.walk_forward` takes any model with fit/predict returning F[k]); compare with `B2_recal` on development, then select on validation and apply the §7.3 rule (Brier CI vs B2 excludes 0 **and** slope in [0.8, 1.2]). Log every trial.
+**▶ Next step:** Phase 7 is optional (RSF / DeepSurv / WTTE-RNN, comparison with level 2 on validation): the owner decides whether to run it or go straight to Phase 8 (risk overlay on validation, R3 vs R1 with CIs). Validation has now been used for model selection; any Phase 7 model is compared there but cannot replace the pre-registered selection for the H1 test.
+
+**Done & verified (Phase 6, 2026-10-23):**
+- `models.py`: `Preprocessor` (ported: winsorize 1/99%, median impute + flags, standardize), `CoxFeatures` (lifelines, optional σ-tercile strata), `ph_test` (scaled Schoenfeld vs rank of time), `DiscreteHazard` (person-period, splines for k and 5 fixed features, chunked-Hessian SEs), runners `ph-check`, `develop`, `validate`. Protocol in `PROJECT.md` §6.1 committed before any outcome.
+- PH check (`28b0031`, 114 min — the Schoenfeld test dominates): violated for E1 (13/22) and E2 (14/22) → stratified Cox.
+- **Bug found and fixed:** lifelines returns *stratified* survival curves grouped by stratum, not in input order; the first development run (trials 13–16, `513518b`) assigned curves to the wrong landmarks (C ≈ 0.5). Fixed in `a127b40` with a regression test; development re-run (trials 17–20, `34fd9f8`). Invalid rows kept in the log. Validation was run only after the fix.
+- Development: no candidate's CI vs B2 excludes 0.
+- **Validation (run once, trials 21–36, `34fd9f8`):** E1 (primary) selected = stratified Cox, Δ −0.00089 [−0.00164, −0.00014] but slope 0.75 → **does not add value under §7.3**; the discrete-time hazard would have passed (slope 0.84) but was not the selected candidate. E2 selected = discrete-time hazard, Δ −0.00389 [−0.00548, −0.00252], slope 0.97 → **adds value**. Full table in `PROJECT.md` §6. Exit criterion met.
+- Findings: (1) relative volume (`log_rvol`) is the strongest term in every level-2 fit; (2) σ stays inverse for E1; (3) B2 recalibrated has slope 0.56 on validation for E1 (calibration drifts between periods); (4) gains are about 1% (E1) and 2% (E2) of the Brier score — near the limit Test B can resolve.
 
 **Done & verified (Phase 5, 2026-10-23):**
 - `baselines.py`: B0 (KM), B1 (Cox on log σ, lifelines), B2 = HAR → random-walk table → per-k logistic recalibration (IPCW weights, monotone in k), raw B2, level 1 = Student-t steps (ν fitted per fold on `ret_1_z`, about 3.0–3.2), raw and recalibrated. `evaluate.py`: + cumulative/dynamic AUC (= scikit-survival) and per-row Brier terms. `walkforward.py`: folds 2018–2022, pooled metrics with each fold's G, month-block bootstrap of differences vs B2, paired design effect, reliability plots, `trials_log.csv`. On synthetic random walks both B2 versions are calibrated (slope about 1).
@@ -50,7 +58,7 @@
 **In progress:** none.
 
 **Blockers / open questions:**
-- Findings to carry into Phase 6: (1) σ ranks E1 *inversely*; B1 is close to B2 for E1. (2) Level 1 beats B2 in Brier (fat tails) but is mis-calibrated in slope; a feature model that also wins on Brier must still pass the slope band. (3) Level drift: every fold under-predicts the event rate (training years calmer); calibration-in-the-large will matter on validation (E1 rate 8.2% there, E2 27.5%). (4) Test B power is limited (paired SE about 0.0007–0.0025 for E1).
+- Carried into Phases 8–9: (1) the models going to Test A / Test B are the *selected* ones — E1 stratified Cox (failed the slope band on validation), E2 discrete-time hazard (passed); Phase 9 tests them as frozen, fitted on development (refit on development + validation is **not** pre-registered — decide and write down before Test A). (2) Calibration drifts between periods (B2 E1 slope 0.99 on development, 0.56 on validation). (3) Test B power is limited (paired SE about 0.0007–0.0025 for E1); the E1 validation gain (−0.0009) is at that limit.
 - New frozen choice not in the draft spec: 1,000 bootstrap replicates for final CIs (design experiments used 200).
 - pandas < 3 (lifelines constraint). It did not hurt porting (Phase 1). Alternative if needed later: drop lifelines and use scikit-survival + statsmodels `PHReg`. Not decided.
 - `download.py` and the quality pipeline (`quality.clean_panel`) have now run end to end on the mid-cap download (Phase 4), into `data/derived/midcap/`. The forward test (Test B) will reuse them with its own output folder.
@@ -65,9 +73,9 @@
 - Design questions are settled only by `PROBLEMATICS.md` experiments with rules written first.
 
 **Where things live:**
-- Spec `PROJECT.md` · problems `PROBLEMATICS.md` · data record `provenance.json` · inherited pipeline config `config/pipeline.yaml` · frozen config `config/frozen.yaml` · design runs `design_log.csv` + `results/design/` · model trials `trials_log.csv` (created at first model trial, Phase 5).
+- Spec `PROJECT.md` · problems `PROBLEMATICS.md` · data record `provenance.json` · inherited pipeline config `config/pipeline.yaml` · frozen config `config/frozen.yaml` · design runs `design_log.csv` + `results/design/` · model trials `trials_log.csv` (trials 1–36; 13–16 invalid).
 - Derived outputs (git-ignored, reproducible): `data/derived/universe.parquet`, `features.parquet` (22 features), `landmarks_h20.parquet`, `event_counts.csv`, `midcap_sample/n1500/` (P6 download), `midcap/` (raw downloads, cleaned download panel, mid-cap universe, mid-cap and penny landmarks with E1/E2/E2b/E3).
-- Committed results: `results/design/` (P1–P7), `results/km/` (Phase 4), `results/baselines/` (Phase 5: `wf_summary.csv`, `wf_by_year.csv`, `wf_fits.csv`, `reliability.csv`, reliability plots); `trials_log.csv` (trials 1–12).
+- Committed results: `results/design/` (P1–P7), `results/km/` (Phase 4), `results/baselines/` (Phase 5: `wf_summary.csv`, `wf_by_year.csv`, `wf_fits.csv`, `reliability.csv`, reliability plots); `results/models/` (Phase 6: `ph_check.*`, `develop_summary.csv`, `validation_summary.csv`, `validation_coefficients.csv`); `trials_log.csv`.
 - Verify state: `git log --oneline`, `uv run pytest`, `uv run python -m penny_hazard.provenance verify`.
 
 ---
@@ -110,9 +118,9 @@ Each phase has an exit criterion. Do not start a phase before the previous one's
 - [x] B0 (KM), B1 (σ-only Cox), B2 (P4 forecast + Monte-Carlo first-passage table), level 1 (Student-t steps)
 - **Exit:** B2 calibration on development walk-forward reported ✅ (E1 slope 0.99)
 
-### Phase 6 — Interpretable models
-- [ ] Cox PH (Schoenfeld check) and discrete-time hazard; walk-forward on development; select on validation
-- **Exit:** decision rule §7.3 applied; all trials logged
+### Phase 6 — Interpretable models ✅
+- [x] Cox PH (Schoenfeld check) and discrete-time hazard; walk-forward on development; select on validation
+- **Exit:** decision rule §7.3 applied; all trials logged ✅ (E1: no; E2: yes)
 
 ### Phase 7 — Optional: RSF, DeepSurv, WTTE-RNN
 - **Exit:** compared with level 2 on validation
@@ -139,3 +147,4 @@ Each phase has an exit criterion. Do not start a phase before the previous one's
 - Phase 3 completed: 7 new features added and tested (truncation on real series, sibling equality, scale invariance); `data/derived/features.parquet` built.
 - Phase 4 completed: full mid-cap download (3,482 symbols), mid-cap set built including the panel's own mid-cap days (avoids dropping mid-caps that later collapsed), Kaplan-Meier tables + plots on development only. E1 is as frequent in mid-caps as in penny stocks; inverse σ gradient in both.
 - Phase 5 completed: six baselines × two events on the development walk-forward, run once at commit `d94e652` (trials 1–12). B2 recalibrated is calibrated in slope (0.99, E1); level 1 (Student-t) beats it in Brier but fails the slope band; paired design effect 60–150.
+- Phase 6 completed: PH violated for both events → σ-stratified Cox; row-order bug in stratified Cox predictions found on development and fixed (invalid trials 13–16 kept); validation run once: E1 (primary) does not add value (selected Cox fails the slope band, 0.75), E2 adds value (discrete-time hazard, Δ −0.0039, slope 0.97). Trials 13–36.

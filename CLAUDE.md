@@ -4,7 +4,7 @@ Guidance for Claude Code (and any collaborator) working in this repository.
 
 ## Project status
 
-**Phase 5 complete (2026-10-23). Spec FROZEN at tag `spec-frozen`: `config/frozen.yaml`, `PROJECT.md` and the PROBLEMATICS decisions do not change.**
+**Phase 6 complete (2026-10-23). Spec FROZEN at tag `spec-frozen`: `config/frozen.yaml`, `PROJECT.md` and the PROBLEMATICS decisions do not change.**
 
 Research question: for a volatile US small cap ($0.50–$5) on a given day, what is the probability of a crash within the next 20 trading days, and does anything predict it better than a **volatility forecast plugged into a random walk** (baseline B2)? "Nothing beats B2" is an equally valid outcome.
 
@@ -32,6 +32,9 @@ uv run python -m penny_hazard.midcap download    # mid-cap SIP bars (resumes) ->
 uv run python -m penny_hazard.midcap build       # mid-cap universe + landmarks (and penny landmarks)
 uv run python -m penny_hazard.km                 # Kaplan-Meier tables + plots, development only -> results/km/
 uv run python -m penny_hazard.walkforward        # baselines, development walk-forward -> results/baselines/, trials_log.csv (clean tree)
+uv run python -m penny_hazard.models ph-check     # Schoenfeld PH check (slow: ~2 h) -> results/models/
+uv run python -m penny_hazard.models develop      # level 2 vs B2 on the development walk-forward (clean tree)
+uv run python -m penny_hazard.models validate     # level 2 selection + decision rule on validation (RUN ONCE, done)
 uv run pytest                                    # all tests
 uv run ruff check . && uv run ruff format .
 uv run jupyter lab
@@ -43,6 +46,8 @@ Two environments may exist:
 - When Claude works through the Linux shell on this machine: set `UV_PROJECT_ENVIRONMENT=$HOME/envs/penny_hazard` so that a Linux venv is **never** created inside this folder.
 
 ## Gotchas
+
+- lifelines `predict_survival_function` on a **stratified** Cox returns columns grouped by stratum: reindex to the input rows.
 
 - The Windows console is cp874: printed output must be ASCII (a `→` in a print crashes the script).
 - **pandas is pinned < 3** because lifelines 0.30.3 requires it. The sibling ran pandas 3.1. Copied parquet files read fine, but strings load as `object`, not `str`. Watch for pandas-3-only idioms when porting code.

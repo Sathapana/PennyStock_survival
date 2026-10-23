@@ -215,6 +215,24 @@ Measured on the 589,609 member-days: none of the 7 new features is missing; `max
   | Level 1 (Student-t, recal.) | 0.08954 | −0.00069 [−0.00108, −0.00025] | 1.42 | 0.17254 | −0.00277 [−0.00457, −0.00126] | 0.91 |
 
   Uno's C at τ = 20: B2 0.672 (E1), 0.655 (E2); B1 0.674 / 0.640. B2 is well calibrated in slope for E1 but under-predicts the level (8.7% predicted vs 10.3% observed): every fold trains on earlier, calmer years. Design effect of the *paired* Brier difference under month blocks: 60–150 (E1); a 6-month Test B gives a standard error of the difference of about 0.0007–0.0025 for E1, so differences smaller than ~1.5–5% of the Brier score cannot be resolved there.
+- Level 2 results (Phase 6, protocol §6.1; `results/models/`, trials 13–36):
+  - **PH check** (development, α = 0.05/22): violated for both events (E1: 13 of 22 covariates reject, including σ, `log_rvol`, `market_regime`; E2: 14 of 22) → the Cox candidate is **σ-tercile stratified** for both.
+  - **Development walk-forward** (2018–2022, reported only): no candidate's Brier CI vs B2 excludes 0 (E1 stratified Cox −0.00072 [−0.00156, +0.00018], discrete-time hazard −0.00045 [−0.00168, +0.00080]; E2 +0.00118 and −0.00002, both CIs straddle 0). Trials 13–16 are **invalid** (stratified Cox predictions in the wrong row order — lifelines returns stratified curves grouped by stratum; fixed in `a127b40`, re-run as trials 17–20); they are kept in the log.
+  - **Validation (2023–2024, run once, all models fitted on development):**
+
+    | Model | E1 Brier | Δ vs B2 [95% CI] | E1 slope | E2 Brier | Δ vs B2 [95% CI] | E2 slope |
+    |---|---|---|---|---|---|---|
+    | B0 Kaplan-Meier | 0.07685 | +0.00107 [+0.00062, +0.00154] | — | 0.20479 | +0.01869 [+0.01406, +0.02384] | — |
+    | B1 Cox on log σ | 0.07564 | −0.00015 [−0.00071, +0.00050] | 1.82 | 0.18756 | +0.00145 [−0.00056, +0.00357] | 1.06 |
+    | B2 raw | 0.07669 | +0.00090 [+0.00017, +0.00175] | 0.09 | 0.18637 | +0.00027 [−0.00270, +0.00286] | 0.68 |
+    | **B2 recalibrated (the bar)** | **0.07578** | 0 | **0.56** | **0.18610** | 0 | **1.12** |
+    | Level 1 (Student-t, recal.) | 0.07533 | −0.00045 [−0.00073, −0.00018] | 0.87 | 0.18549 | −0.00061 [−0.00106, −0.00020] | 0.99 |
+    | Stratified Cox | **0.07490** (selected) | −0.00089 [−0.00164, −0.00014] | **0.75** | 0.18293 | −0.00318 [−0.00456, −0.00187] | 1.04 |
+    | Discrete-time hazard | 0.07506 | −0.00072 [−0.00147, −0.00001] | 0.84 | **0.18221** (selected) | −0.00389 [−0.00548, −0.00252] | 0.97 |
+
+    Uno's C (τ = 20): E1 B2 0.627, stratified Cox 0.648, discrete-time hazard 0.646; E2 B2 0.648, Cox 0.661, discrete-time hazard 0.663. Observed rates: E1 8.3%, E2 27.7%.
+  - **§7.3 decision.** **E1 (primary): no** — the selected model (stratified Cox, lowest Brier) beats B2 with a CI below 0 but its calibration slope 0.75 is outside [0.8, 1.2]. The discrete-time hazard would pass both conditions (slope 0.84, CI upper bound −0.00001), but the rule binds to the selected candidate; this is reported, not acted on. **E2 (secondary): yes** — discrete-time hazard, Δ −0.00389 [−0.00548, −0.00252] (about 2% of the Brier score), slope 0.97. Both go to Test A / Test B (Phase 9) as the confirmatory tests.
+  - Reading: the gains are small; B2 recalibrated is itself badly calibrated in slope on validation for E1 (0.56), so the E1 comparison is against a weakened bar. Every level-2 model leans on **relative volume** (`log_rvol`: hazard ratio about 1.2 per SD, strongest term in all four fits); σ keeps its inverse sign for E1 (Cox coefficient −1.04 within σ terciles). Coefficients: `results/models/validation_coefficients.csv`.
 - Proportional-hazards check: Schoenfeld residuals; if violated, stratify by σ tercile.
 - Level 2 uses the same 22 features for every event; no per-event feature selection.
 - Discrete-time hazard: all development landmarks (P5, m = 1), lbfgs fit, standard errors from a chunked Hessian.

@@ -8,7 +8,13 @@
 
 **What this is:** Survival-analysis study of crash timing in the sibling project's point-in-time universe of volatile US small caps. Core question: does anything beat a volatility-forecast random-walk baseline (B2)? "Done" = Phase 9 report written, positive or negative.
 
-**▶ Next step:** Phase 3. Extend `features.py` with the 4 TA-Lib features (ADX 14, MFI 14, Bollinger width (20, 2), MACD histogram (12, 26, 9) / ATR 14) and the 3 volatility-dynamics features (σ_10/σ_60, jump_count_60, max_abs_ret_z_20), computed per series on full history; names are fixed in `config/frozen.yaml` (`features`). Exit: truncation test passes for all 22; ported 15 still equal `sibling_features.parquet`.
+**▶ Next step:** Phase 4. Build the mid-cap reference set with the P6 thresholds (as-traded close ≥ $10, 20-day median dollar volume ≥ $20M, point-in-time) — the P6 sample of 1,478 symbols is already downloaded in `data/derived/midcap_sample/n1500/`; decide whether to download the full candidate list instead — then Kaplan-Meier curves of E1 (and E2): penny vs mid-cap, by year, by σ quintile. Exit: plots + table.
+
+**Done & verified (Phase 3, 2026-10-23):**
+- `features.py` now builds all 22 frozen features: 15 ported + `adx_14`, `mfi_14`, `bb_width_20_2`, `macd_hist_12_26_9_over_atr_14` (TA-Lib 0.8.2) + `sigma_10_over_60`, `jump_count_60`, `max_abs_ret_z_20`, per series on full history. Definitions written in `PROJECT.md` §5 (details the frozen list left open).
+- Exit criterion met: truncation test passes on synthetic data (all 22) and on 25 random real series cut at a random member-day; the 15 ported features are still identical to `sibling_features.parquet`. Also tested: hand computations (jump count, max z, σ ratio, Bollinger width), scale invariance (prices × 10), names = `frozen.yaml`, panel σ = universe σ exactly.
+- `uv run python -m penny_hazard.features` → `data/derived/features.parquet` (589,609 rows, about 26 s). No new feature missing on member-days; `dist_ma200` 6.7% missing (as before).
+- Note for Phase 6: `max_abs_ret_z_20` is heavy-tailed (max 309.7, SMTA 2019-10-24, near-pegged stock); clip at training quantiles as the sibling did.
 
 **Done & verified (Phase 2, 2026-10-23) — spec frozen (tag `spec-frozen`):**
 - `events.py` (test-first, 20 tests): landmarks (≥ 80 prior bars: 584,106 of 589,609 member-days), forward paths per series, first passage from a peak that starts at t (close or low), E1/E2/E2b/E3, censoring at min(H, n_follow), dead-series sensitivity, periods + purge. `uv run python -m penny_hazard.events` writes `data/derived/landmarks_h20.parquet` and `event_counts.csv` (all periods, H = 20 and 10, close-based).
@@ -50,7 +56,7 @@
 
 **Where things live:**
 - Spec `PROJECT.md` · problems `PROBLEMATICS.md` · data record `provenance.json` · inherited pipeline config `config/pipeline.yaml` · frozen config `config/frozen.yaml` · design runs `design_log.csv` + `results/design/` · model trials `trials_log.csv` (created at first model trial, Phase 5).
-- Derived outputs (git-ignored, reproducible): `data/derived/universe.parquet`, `features_ported.parquet`, `landmarks_h20.parquet`, `event_counts.csv`, `midcap_sample/n1500/` (P6 download, 1,478 symbols, split + raw).
+- Derived outputs (git-ignored, reproducible): `data/derived/universe.parquet`, `features.parquet` (22 features), `landmarks_h20.parquet`, `event_counts.csv`, `midcap_sample/n1500/` (P6 download, 1,478 symbols, split + raw).
 - Verify state: `git log --oneline`, `uv run pytest`, `uv run python -m penny_hazard.provenance verify`.
 
 ---
@@ -78,11 +84,11 @@ Each phase has an exit criterion. Do not start a phase before the previous one's
 - [x] Event counts per period
 - [x] Experiments P1 → P2 → P3 → P4 → P5, then P6, P7 (`PROBLEMATICS.md`), logged in `design_log.csv`
 - [x] Write `config/frozen.yaml`; update `PROJECT.md`; tag `spec-frozen`
-- **Exit:** every experiment has a decision ✅; tag created (push: see session log)
+- **Exit:** every experiment has a decision ✅; tag `spec-frozen` pushed ✅
 
-### Phase 3 — Features
-- [ ] `features.py`: 15 ported + 4 TA-Lib + 3 volatility dynamics, computed per series on full history
-- **Exit:** truncation test passes; ported features equal `sibling_features.parquet`
+### Phase 3 — Features ✅
+- [x] `features.py`: 15 ported + 4 TA-Lib + 3 volatility dynamics, computed per series on full history
+- **Exit:** truncation test passes; ported features equal `sibling_features.parquet` ✅
 
 ### Phase 4 — Descriptive Kaplan-Meier
 - [ ] Download the mid-cap reference set (P6 thresholds)
@@ -118,4 +124,5 @@ Each phase has an exit criterion. Do not start a phase before the previous one's
 - Wrote `PROJECT.md` (draft) and `PROBLEMATICS.md`.
 - Phase 0 completed: package scaffolded, dependencies locked (pandas < 3 forced by lifelines 0.30.3), data copied and verified.
 - Phase 1 completed: five modules + tests ported; `config/pipeline.yaml` added; rebuilt universe and the 15 ported features both reproduce the sibling's files exactly.
-- Phase 2: events/evaluate/baselines/design written and tested; each outcome experiment (P1, P3, P4) run once at a committed state. P4's rule had no branch for "no option passes" — owner chose HAR + logistic recalibration. P5's first run crashed (IRLS memory); reworked to measure the fit alone and both solvers (compute only, no outcome). P6 downloaded 1,500 symbols from Alpaca (SIP). P7 found historical SIP quotes available on the free plan. Frozen config written; tag `spec-frozen` created.
+- Phase 2: events/evaluate/baselines/design written and tested; each outcome experiment (P1, P3, P4) run once at a committed state. P4's rule had no branch for "no option passes" — owner chose HAR + logistic recalibration. P5's first run crashed (IRLS memory); reworked to measure the fit alone and both solvers (compute only, no outcome). P6 downloaded 1,500 symbols from Alpaca (SIP). P7 found historical SIP quotes available on the free plan. Frozen config written; tag `spec-frozen` created and pushed to origin.
+- Phase 3 completed: 7 new features added and tested (truncation on real series, sibling equality, scale invariance); `data/derived/features.parquet` built.

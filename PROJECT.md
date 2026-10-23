@@ -172,6 +172,15 @@ Rules:
 - **No centred / backward-shifted indicators** (e.g. DPO centred, Ichimoku chikou span).
 - Phase 3 test: features at t are **identical when all data after t is deleted** (truncation test).
 
+Definitions fixed in Phase 3 (details the frozen list left open; `src/penny_hazard/features.py`). r = daily log return of the split-adjusted close, σ_t = `sigma` (60 returns before t, excluding t):
+- `bb_width_20_2` = (upper − lower) / middle band of Bollinger (20, 2) on the close (population std, as TA-Lib).
+- `macd_hist_12_26_9_over_atr_14` = MACD histogram (12, 26, 9) / ATR 14; `adx_14`, `mfi_14` as TA-Lib (bounded 0–100; MFI on the split-consistent volume).
+- `sigma_10_over_60` = std of the 10 returns before t (excludes t, like σ) / σ_t.
+- `jump_count_60` = number of bars t−59…t with |r| > 3 σ_t; `max_abs_ret_z_20` = max |r| over t−19…t / σ_t (windows include t, like `ret_1_z`).
+- TA-Lib indicators are recursive from the series start (Wilder / EMA smoothing); landmarks have ≥ 80 prior bars.
+
+Measured on the 589,609 member-days: none of the 7 new features is missing; `max_abs_ret_z_20` is heavy-tailed (99.9% quantile 9.0, max 309.7 for a near-pegged stock) — models clip at training quantiles (Phase 6).
+
 ---
 
 ## 6. Modelling ladder

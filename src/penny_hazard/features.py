@@ -6,9 +6,18 @@ read bar t+1 (`gap_up_next`, `confirmed_next`) are not ported (look-ahead, unuse
 the 15 features); output goes to data/derived/; `main` compares the table with the
 copied sibling table (cross-check only, never a model input).
 
-Phase 3 extends this module with the TA-Lib and volatility-dynamics features.
+Phase 3 adds 7 features (frozen names in config/frozen.yaml), all from bars <= t,
+computed per series on the full series history (split-adjusted OHLC, split-consistent
+volume; never close_raw):
+- TA-Lib: adx_14, mfi_14 (bounded 0-100); bb_width_20_2 = (upper - lower) / middle of
+  Bollinger (20, 2) on close; macd_hist_12_26_9_over_atr_14 = MACD histogram / ATR 14.
+- Volatility dynamics, with r = daily log return and sigma = 60-bar std of r excluding t
+  (identical to the universe's sigma):
+  sigma_10_over_60 = std of the 10 returns before t (excludes t, like sigma) / sigma;
+  jump_count_60 = number of bars t-59..t with |r| > 3 sigma_t;
+  max_abs_ret_z_20 = max |r| over t-19..t / sigma_t.
 
-Usage: uv run python -m penny_hazard.features
+Usage: uv run python -m penny_hazard.features   (-> data/derived/features.parquet)
 """
 
 from datetime import UTC, datetime
@@ -16,6 +25,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import talib
 from dotenv import load_dotenv
 
 from penny_hazard.download import (
@@ -35,7 +45,7 @@ REGIME_WINDOW = 50
 MA_WINDOW = 200
 DRAWDOWN_WINDOW = 20
 
-FEATURES = [
+PORTED_FEATURES = [
     "sigma",
     "log_rvol",
     "clv",
@@ -52,7 +62,20 @@ FEATURES = [
     "vol_rank_pct",
     "market_regime",
 ]
+TALIB_FEATURES = [
+    "adx_14",
+    "mfi_14",
+    "bb_width_20_2",
+    "macd_hist_12_26_9_over_atr_14",
+]
+VOLATILITY_FEATURES = ["sigma_10_over_60", "jump_count_60", "max_abs_ret_z_20"]
+FEATURES = PORTED_FEATURES + TALIB_FEATURES + VOLATILITY_FEATURES
 BINARY_FEATURES = ["market_regime"]
+SIGMA_WINDOW = 60
+JUMP_WINDOW = 60
+JUMP_SIGMAS = 3.0
+MAX_RET_WINDOW = 20
+SHORT_SIGMA_WINDOW = 10
 
 
 def add_trigger_features(panel: pd.DataFrame, lookbacks: list[int]) -> pd.DataFrame:
@@ -104,6 +127,75 @@ def add_price_features(panel: pd.DataFrame) -> pd.DataFrame:
     return panel
 
 
+def _talib_one_series(frame: pd.DataFrame) -> pd.DataFrame:
+    high = frame["high"].to_numpy(dtype=float)
+    low = frame["low"].to_numpy(dtype=float)
+    close = frame["close"].to_numpy(dtype=float)
+    volume = frame["volume"].to_numpy(dtype=float)
+    upper, middle, lower = talib.BBANDS(close, timeperiod=20, nbdevup=2.0, nbdevdn=2.0)
+    _, _, histogram = talib.MACD(close, fastperiod=12, slowperiod=26, signalperiod=9)
+    atr = talib.ATR(high, low, close, timeperiod=14)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        out = {
+            "adx_14": talib.ADX(high, low, close, timeperiod=14),
+            "mfi_14": talib.MFI(high, low, close, volume, timeperiod=14),
+            "bb_width_20_2": (upper - lower) / middle,
+            "macd_hist_12_26_9_over_atr_14": histogram / atr,
+        }
+    return pd.DataFrame(out, index=frame.index)
+
+
+def add_talib_features(panel: pd.DataFrame) -> pd.DataFrame:
+    """ADX, MFI, Bollinger width and MACD histogram / ATR per series (bars <= t)."""
+    panel = panel.sort_values(["series", "date"]).copy()
+    parts = [
+        _talib_one_series(group)
+        for _, group in panel.groupby("series", sort=False)[
+            ["high", "low", "close", "volume"]
+        ]
+    ]
+    new = pd.concat(parts).replace([np.inf, -np.inf], np.nan)
+    return panel.join(new)
+
+
+def add_volatility_features(panel: pd.DataFrame) -> pd.DataFrame:
+    """sigma_10/sigma_60, jump count over 60 bars, max |r|/sigma over 20 bars."""
+    panel = panel.sort_values(["series", "date"]).copy()
+    log_ret = np.log(panel["close"]).groupby(panel["series"]).diff()
+    by_series = log_ret.groupby(panel["series"])
+    sigma = by_series.transform(
+        lambda r: r.shift(1).rolling(SIGMA_WINDOW, min_periods=SIGMA_WINDOW).std()
+    )
+    sigma_short = by_series.transform(
+        lambda r: (
+            r.shift(1).rolling(SHORT_SIGMA_WINDOW, min_periods=SHORT_SIGMA_WINDOW).std()
+        )
+    )
+    abs_ret = log_ret.abs()
+    max_abs = abs_ret.groupby(panel["series"]).transform(
+        lambda a: a.rolling(MAX_RET_WINDOW, min_periods=MAX_RET_WINDOW).max()
+    )
+    jumps = np.full(len(panel), np.nan)
+    values, threshold = abs_ret.to_numpy(), JUMP_SIGMAS * sigma.to_numpy()
+    for rows in panel.groupby("series", sort=False).indices.values():
+        if len(rows) < JUMP_WINDOW:
+            continue
+        window = np.lib.stride_tricks.sliding_window_view(values[rows], JUMP_WINDOW)
+        # window j covers bars j..j+59 and ends at bar j+59 = t
+        ends = rows[JUMP_WINDOW - 1 :]
+        counts = (window > threshold[ends][:, None]).sum(axis=1).astype(float)
+        complete = ~np.isnan(window).any(axis=1) & ~np.isnan(threshold[ends])
+        jumps[ends] = np.where(complete, counts, np.nan)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        panel["sigma_60"] = sigma
+        panel["sigma_10_over_60"] = sigma_short / sigma
+        panel["jump_count_60"] = jumps
+        panel["max_abs_ret_z_20"] = max_abs / sigma
+    for column in VOLATILITY_FEATURES:
+        panel[column] = panel[column].replace([np.inf, -np.inf], np.nan)
+    return panel
+
+
 def market_regime(iwm: pd.DataFrame) -> pd.Series:
     """1.0 if IWM closes above its 50-day mean (incl. t), indexed by New York date."""
     iwm = iwm.sort_values("date")
@@ -115,7 +207,7 @@ def market_regime(iwm: pd.DataFrame) -> pd.Series:
 def build_feature_table(
     panel: pd.DataFrame, universe: pd.DataFrame, regime: pd.Series
 ) -> pd.DataFrame:
-    features = add_price_features(panel)
+    features = add_volatility_features(add_talib_features(add_price_features(panel)))
     size = universe.groupby("date")["series"].transform("size")
     members = universe.assign(
         vol_rank_pct=universe["vol_rank"] / size,
@@ -148,6 +240,8 @@ def build_feature_table(
                 "breakout_20",
                 "breakout_55",
                 "dist_ma200",
+                *TALIB_FEATURES,
+                *VOLATILITY_FEATURES,
             ]
         ],
         on=["series", "date"],
@@ -183,7 +277,7 @@ def compare_with_sibling(table: pd.DataFrame, sibling: pd.DataFrame) -> pd.DataF
     key = ["series", "date"]
     merged = table.merge(sibling, on=key, how="inner", suffixes=("", "_sib"))
     rows = []
-    for name in ["bar", *FEATURES]:
+    for name in ["bar", *PORTED_FEATURES]:
         a, b = merged[name], merged[f"{name}_sib"]
         both = a.notna() & b.notna()
         rows.append(
@@ -207,7 +301,7 @@ def main() -> None:
     universe = pd.read_parquet(PROCESSED / "universe.parquet")
     table = build_feature_table(panel, universe, market_regime(load_iwm()))
     DERIVED.mkdir(parents=True, exist_ok=True)
-    table.to_parquet(DERIVED / "features_ported.parquet", index=False)
+    table.to_parquet(DERIVED / "features.parquet", index=False)
     missing = table[FEATURES].isna().mean().round(4)
     print(
         f"feature rows: {len(table)}  dates {table['date'].min():%Y-%m-%d}"
@@ -215,6 +309,8 @@ def main() -> None:
     )
     print("missing share per feature:")
     print(missing[missing > 0].to_string())
+    print("new features (all member-days):")
+    print(table[TALIB_FEATURES + VOLATILITY_FEATURES].describe().T.round(3).to_string())
     if SIBLING_FEATURES.exists():
         sibling = pd.read_parquet(SIBLING_FEATURES)
         print(f"cross-check with {SIBLING_FEATURES.name} ({len(sibling)} rows):")

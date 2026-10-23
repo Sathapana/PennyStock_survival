@@ -1,0 +1,21 @@
+{
+  "commit": "4177a2c95b9e777727c6a819bbb1273d1dfb1d23",
+  "files": {
+    "dev_E1.parquet": {
+      "sha256": "0a5ebb7ae761a2e71bbed6a81e5574036cf47c51882b60948f8128fe0d63f122",
+      "rows": 341776
+    },
+    "val_E1.parquet": {
+      "sha256": "62a189e3e3212ed071f632dbf874557586ecf66a56ea4d594513238183c825af",
+      "rows": 115203
+    },
+    "dev_E2.parquet": {
+      "sha256": "096d7d5128cda841b14a38c89d46c260cf6669a13fc63f7298613a3a41a26290",
+      "rows": 341776
+    },
+    "val_E2.parquet": {
+      "sha256": "3393a5efdb4681cb4cd9bf789de3d1ab13615023c4153e3914d4253d8aba7ff1",
+      "rows": 115203
+    }
+  }
+}

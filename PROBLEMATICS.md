@@ -19,7 +19,7 @@
 | P1 | Close-based or low-based drawdown? | — | Development outcomes (event definition only) | **Closed: low-based** |
 | P2 | Horizon H = 20 or 10 bars? | P1 | Counts | **Closed: H = 20** |
 | P3 | Primary event: volatility-scaled E1 (κ = 2) or fixed 30% E2? | P1, P2 | Development, σ-only ranking | **Closed: E1, κ = 2.0** |
-| P4 | Which volatility forecast inside baseline B2? | P3 | Development walk-forward | Open |
+| P4 | Which volatility forecast inside baseline B2? | P3 | Development walk-forward | Run; decision pending (no option passes) |
 | P5 | Training density: all landmarks or a subsample? | P2 | Compute only | Open |
 | P6 | Mid-cap reference set thresholds | — | Counts (new download) | **Closed: $20M** |
 | P7 | Cost assumption for the risk-overlay book | — | External data (quotes) | Open, low priority |
@@ -129,7 +129,18 @@ The random-walk probability of E1 is the same for every stock (so C = 0.5 by con
 
 Option (d) uses two non-volatility inputs. If it wins, H1 becomes "beyond a volatility *and liquidity* forecast", and this is stated in `PROJECT.md`.
 
-**Decision.** —
+**Result (2026-10-23, run once; E1 κ = 2.0, low-based, H = 20; walk-forward 2018–2022; Gaussian steps, 1M Monte-Carlo paths; `results/design/P4_walk_forward.csv`).**
+
+| Option | Mean IPCW Brier at k = 20 | Calibration slope (pooled) | Mean predicted / observed |
+|---|---|---|---|
+| (a) trailing σ | 0.09574 | undefined (constant prediction) | 5.2% / 10.3% |
+| (b) EWMA | 0.09537 | 0.08 | 6.2% / 10.3% |
+| (c) pooled HAR | **0.09158** | 0.14 | 8.6% / 10.3% |
+| (d) HAR + liquidity | 0.09159 | 0.14 | 8.4% / 10.3% |
+
+First choice by Brier: (c) HAR (lowest; (d) is not better). **No option passes the slope band [0.8, 1.2]**, and the rule does not say what happens then. Code check on a synthetic Gaussian random walk with the true σ: slope 1.02, predicted 32.5% vs observed 32.8% (the code is not the cause). Reading: under a random walk, P(E1) moves steeply with σ_t / σ̂, but the observed E1 rate hardly does; and the close-only random walk under-predicts low-based events (intraday dips, fat tails).
+
+**Decision.** Pending: the rule has no branch for "no option passes" (to be settled by the project owner, recorded here before any further run).
 
 ---
 

@@ -19,10 +19,10 @@
 | P1 | Close-based or low-based drawdown? | — | Development outcomes (event definition only) | **Closed: low-based** |
 | P2 | Horizon H = 20 or 10 bars? | P1 | Counts | **Closed: H = 20** |
 | P3 | Primary event: volatility-scaled E1 (κ = 2) or fixed 30% E2? | P1, P2 | Development, σ-only ranking | **Closed: E1, κ = 2.0** |
-| P4 | Which volatility forecast inside baseline B2? | P3 | Development walk-forward | Run; decision pending (no option passes) |
+| P4 | Which volatility forecast inside baseline B2? | P3 | Development walk-forward | **Closed: HAR + logistic recalibration** (owner decision on a rule gap) |
 | P5 | Training density: all landmarks or a subsample? | P2 | Compute only | Open |
 | P6 | Mid-cap reference set thresholds | — | Counts (new download) | **Closed: $20M** |
-| P7 | Cost assumption for the risk-overlay book | — | External data (quotes) | Open, low priority |
+| P7 | Cost assumption for the risk-overlay book | — | External data (quotes) | **Closed: 3%** |
 
 Run order: P1 → P2 → P3 → P4 → P5; P6 and P7 are independent.
 
@@ -140,7 +140,7 @@ Option (d) uses two non-volatility inputs. If it wins, H1 becomes "beyond a vola
 
 First choice by Brier: (c) HAR (lowest; (d) is not better). **No option passes the slope band [0.8, 1.2]**, and the rule does not say what happens then. Code check on a synthetic Gaussian random walk with the true σ: slope 1.02, predicted 32.5% vs observed 32.8% (the code is not the cause). Reading: under a random walk, P(E1) moves steeply with σ_t / σ̂, but the observed E1 rate hardly does; and the close-only random walk under-predicts low-based events (intraday dips, fat tails).
 
-**Decision.** Pending: the rule has no branch for "no option passes" (to be settled by the project owner, recorded here before any further run).
+**Decision (2026-10-23, project owner, filling a gap in the rule after seeing this result).** **(c) pooled HAR** (first choice by Brier) **plus a logistic recalibration**: logit P(E1 by k) = a + b · logit(random-walk probability), with a and b refitted on the training landmarks of every walk-forward step (and on development for validation). Raw (un-recalibrated) B2 is always reported next to it. Rationale: an uncalibrated B2 would be a weak bar (any calibrated model beats it on Brier, making H1 close to automatic); recalibration keeps B2 a volatility-only model (no feature other than the forecast enters) while making it a strong bar. H1 now reads "beyond a recalibrated volatility-forecast random walk". Because this choice was made after the P4 numbers were seen, it is flagged as such in `PROJECT.md` and the report.
 
 ---
 
@@ -186,4 +186,6 @@ This set is **descriptive only**: no hypothesis test depends on it.
 
 **Decision rule.** The main cost stays 3%. Sensitivity at 1% and 5% is always reported. If the measured median spread plus 0.5% slippage per side differs from 3% by more than a factor of 2, the measured value becomes the main cost and 3% a sensitivity run.
 
-**Decision.** —
+**Result (2026-10-23, `results/design/P7_spreads.csv`).** The Alpaca free plan **does** serve historical SIP quotes. 300 member-days (2016–2024, stratified by year × as-traded price bucket < $1 / $1–2 / ≥ $2; quotes 09:30–10:00 ET on the member-day; no day hit the 10-page cap). Median relative spread **0.72%** (< $1: 0.96%, $1–2: 0.71%, ≥ $2: 0.47%). Measured round trip = 0.72% + 2 × 0.5% = **1.72%**, ratio to 3% = 0.57 (inside the factor-2 band).
+
+**Decision.** Main cost stays **3%**; 1% and 5% sensitivity. (3% is conservative relative to the measured 1.7%.)

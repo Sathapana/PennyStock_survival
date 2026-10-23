@@ -25,3 +25,13 @@ events:
 midcap_reference:                           # P6 decided 2026-10-23 (descriptive only)
   min_close: 10.0                           # as-traded
   min_median_dollar_volume: 20000000        # 20-day median, as-traded
+
+baseline_b2:                                # P4 decided 2026-10-23 (owner decision, rule gap)
+  volatility: har                           # pooled HAR on log variance over 1, 5, 22 bars
+  steps: gaussian                           # Student-t steps = level 1
+  recalibration: logistic                   # intercept + slope on logit(p), refit on each training set
+  report_raw: true                          # un-recalibrated B2 also reported
+
+overlay:                                    # P7 decided 2026-10-23
+  round_trip_cost: 0.03
+  cost_sensitivity: [0.01, 0.05]

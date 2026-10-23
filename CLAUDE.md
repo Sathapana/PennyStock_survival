@@ -4,7 +4,7 @@ Guidance for Claude Code (and any collaborator) working in this repository.
 
 ## Project status
 
-**Phase 6 complete (2026-10-23); Phase 7 deferred (later, Google Colab notebook); next Phase 8. Spec FROZEN at tag `spec-frozen`: `config/frozen.yaml`, `PROJECT.md` and the PROBLEMATICS decisions do not change.**
+**Phase 8 complete (2026-10-23); Phase 7 deferred (later, Google Colab notebook); next Phase 9 (Test A, then Test B, report). Spec FROZEN at tag `spec-frozen`: `config/frozen.yaml`, `PROJECT.md` and the PROBLEMATICS decisions do not change.**
 
 Research question: for a volatile US small cap ($0.50–$5) on a given day, what is the probability of a crash within the next 20 trading days, and does anything predict it better than a **volatility forecast plugged into a random walk** (baseline B2)? "Nothing beats B2" is an equally valid outcome.
 

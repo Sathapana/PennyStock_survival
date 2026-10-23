@@ -8,7 +8,12 @@
 
 **What this is:** Survival-analysis study of crash timing in the sibling project's point-in-time universe of volatile US small caps. Core question: does anything beat a volatility-forecast random-walk baseline (B2)? "Done" = Phase 9 report written, positive or negative.
 
-**▶ Next step:** Phase 8 — risk overlay on validation (`PROJECT.md` §8, `config/frozen.yaml` `overlay`): reference book = every landmark entered at the t+1 open, held 20 bars, 3% round-trip cost (1% / 5% sensitivity); rules R0 equal weight, R1 inverse-volatility (σ̂ from B2), R2 exclude the top decile of predicted P(E1 by 20), R3 = R1 + R2; pre-registered comparison **R3 vs R1** (CVaR 5% better with CI excluding 0 and mean return not lower). Write the overlay protocol details (which model supplies P(E1): the Phase 6 selected level-2 model) before running.
+**▶ Next step:** Phase 9 — Test A (2025-01-01 → 2026-10-21, run once; already seen by the sibling) now; Test B (forward, landmarks from 2026-10-22, evaluated ≥ 2027-05-31) later; then `REPORT.md`. **Before Test A, write down (owner decisions):** (1) models used as fitted on development (as in Phases 6 and 8) or refitted on development + validation; (2) whether the E2-based exclusion overlay (descriptive lead from Phase 8) is added to the Test A / Test B overlay as a **secondary** pre-registered comparison next to the primary R3 (E1 Cox) vs R1. The Phase 6 selected models (E1 stratified Cox, E2 discrete-time hazard) and the §7.3 / §8.1 rules carry over unchanged.
+
+**Done & verified (Phase 8, 2026-10-23):**
+- `overlay.py`: trades (entry at the t+1 open, exit at the close of bar t+20 or at the last close if the series ends), per-day weights (R0, R1 inverse σ̂ from B2, R2 / R3 drop the day's top decile of predicted risk), weighted CVaR, 20-sleeve daily book, paired month-block bootstrap; 8 tests. Protocol `PROJECT.md` §8.1 committed before the run (`d99843c`).
+- **Run once on validation** (115,203 trades, 464 days; trials 37–44): **R3 (E1 Cox exclusion) vs R1 does not work** — ΔCVaR −0.08 pt [−0.56, +0.51], Δmean −0.07 pt. The same with B2's P(E1). Exit criterion met (R3 vs R1 reported with CIs).
+- Findings: (1) the E1 high-risk decile is mostly calm stocks (inverse σ), so excluding it does not cut losses; (2) **descriptive lead:** excluding by the E2 model's P(30% drop) cuts tail risk clearly (vs R1: CVaR +2.7 pt [+2.2, +3.3], share of ≥ 30% losers −1.2 pt, mean +0.33 pt [+0.11, +0.51], max drawdown −3.1 pt); (3) inverse-volatility weighting alone is the largest effect (CVaR +2.6 pt vs equal weight); (4) every rule loses money over 2023–24 (equal-weight book −62%), as the sibling found — the overlay is judged on risk only. Refitted models reproduce the Phase 6 validation Brier exactly.
 
 **Phase 7 — deferred as a perspective (owner decision, 2026-10-23).** Not run; **no Phase 7 outcome was seen**. TODO later as a **Google Colab notebook** (owner has a paid subscription). Protocol `APPROACHES.md` (binding since `bb78f0f`; amendments at the end) and code/tests (`410b92b`: `sequences.py`, `flex.py`, `phase7.py`) are committed and stay valid. Why deferred: step 0 (`phase7 compute-check`, timing only) was stopped after 35 min still inside the first RSF timing fit (E1, 300 trees, min_samples_leaf 50, max_features 0.5, 50k landmarks, ~7 cores busy): scikit-survival's RSF is far slower than the "minutes per fit" estimate of §6.2, so RSF tuning + walk-forward could exceed 10 hours locally. For the Colab run: (1) re-run step 0 there and record any grid / subsample change for RSF as a dated amendment **before** tuning; (2) the notebook needs the derived inputs uploaded (landmark frames with features and outcomes, WTTE sequences) — build them locally from the committed code and record SHA-256 as in §6.5; (3) RSF is CPU-bound (no GPU benefit) — use a high-CPU runtime; (4) also add saving of the fitted Phase 7 models and validation predictions. Phase 7 never changes the H1 selection (level 2, Phase 6).
 
@@ -75,9 +80,9 @@
 - Design questions are settled only by `PROBLEMATICS.md` experiments with rules written first.
 
 **Where things live:**
-- Spec `PROJECT.md` · problems `PROBLEMATICS.md` · data record `provenance.json` · inherited pipeline config `config/pipeline.yaml` · frozen config `config/frozen.yaml` · design runs `design_log.csv` + `results/design/` · model trials `trials_log.csv` (trials 1–36; 13–16 invalid).
+- Spec `PROJECT.md` · problems `PROBLEMATICS.md` · data record `provenance.json` · inherited pipeline config `config/pipeline.yaml` · frozen config `config/frozen.yaml` · design runs `design_log.csv` + `results/design/` · model trials `trials_log.csv` (trials 1–44; 13–16 invalid).
 - Derived outputs (git-ignored, reproducible): `data/derived/universe.parquet`, `features.parquet` (22 features), `landmarks_h20.parquet`, `event_counts.csv`, `midcap_sample/n1500/` (P6 download), `midcap/` (raw downloads, cleaned download panel, mid-cap universe, mid-cap and penny landmarks with E1/E2/E2b/E3).
-- Committed results: `results/design/` (P1–P7), `results/km/` (Phase 4), `results/baselines/` (Phase 5: `wf_summary.csv`, `wf_by_year.csv`, `wf_fits.csv`, `reliability.csv`, reliability plots); `results/models/` (Phase 6: `ph_check.*`, `develop_summary.csv`, `validation_summary.csv`, `validation_coefficients.csv`); `trials_log.csv`.
+- Committed results: `results/design/` (P1–P7), `results/km/` (Phase 4), `results/baselines/` (Phase 5: `wf_summary.csv`, `wf_by_year.csv`, `wf_fits.csv`, `reliability.csv`, reliability plots); `results/models/` (Phase 6: `ph_check.*`, `develop_summary.csv`, `validation_summary.csv`, `validation_coefficients.csv`); `results/overlay/` (Phase 8: summary, differences, decision, daily book + plot); `trials_log.csv`.
 - Verify state: `git log --oneline`, `uv run pytest`, `uv run python -m penny_hazard.provenance verify`.
 
 ---
@@ -129,8 +134,9 @@ Each phase has an exit criterion. Do not start a phase before the previous one's
 - [ ] Run later as a Google Colab notebook (owner, paid subscription): step 0 on Colab → tune → develop → validate (once)
 - **Exit:** compared with level 2 on validation
 
-### Phase 8 — Risk overlay (validation)
-- **Exit:** R3 vs R1 reported with CIs
+### Phase 8 — Risk overlay (validation) ✅
+- [x] Protocol `PROJECT.md` §8.1, `overlay.py` + tests, run once on validation (`d99843c`)
+- **Exit:** R3 vs R1 reported with CIs ✅ (does not work; E2-based exclusion is a descriptive lead)
 
 ### Phase 9 — Tests and report
 - [ ] Test A once; Test B once (≥ 2027-05-31); `REPORT.md`
@@ -153,3 +159,4 @@ Each phase has an exit criterion. Do not start a phase before the previous one's
 - Phase 5 completed: six baselines × two events on the development walk-forward, run once at commit `d94e652` (trials 1–12). B2 recalibrated is calibrated in slope (0.99, E1); level 1 (Student-t) beats it in Brier but fails the slope band; paired design effect 60–150.
 - Phase 6 completed: PH violated for both events → σ-stratified Cox; row-order bug in stratified Cox predictions found on development and fixed (invalid trials 13–16 kept); validation run once: E1 (primary) does not add value (selected Cox fails the slope band, 0.75), E2 adds value (discrete-time hazard, Δ −0.0039, slope 0.97). Trials 13–36.
 - Phase 7: `APPROACHES.md` written and committed before any code (`bb78f0f`, pushed); code + tests (`410b92b`, 161 tests). Step 0 stopped after 35 min inside the first RSF timing fit; owner deferred Phase 7 to a later Google Colab notebook. Next: Phase 8.
+- Phase 8 completed: protocol §8.1 committed first; overlay run once on validation (trials 37–44). Pre-registered R3 (E1 Cox exclusion) vs R1: no effect (ΔCVaR −0.08 pt, CI includes 0; Δmean < 0). Descriptive: E2-model exclusion cuts tail risk (CVaR +2.7 pt). Next: Phase 9 (decisions before Test A).

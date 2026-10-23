@@ -318,6 +318,32 @@ Implementation: `src/penny_hazard/overlay.py`, run once (`python -m penny_hazard
 - **Descriptive sensitivities (no decision).** R2 / R3 with the exclusion score taken from (a) **B2 recalibrated**'s P(E1 by 20), to separate exclusion by the feature model from exclusion by the volatility baseline; and (b) the **Phase 6 selected E2 model**'s P(E2 by 20) (discrete-time hazard), since E2, a 30% drop, is closest to the "losing ≥ 30%" metric. Costs 1% and 5%.
 - **Logging.** Each rule × exclusion source at 3% cost is one trial in `trials_log.csv` (phase 8; Brier columns empty; metrics in JSON). Outputs go to `results/overlay/`. As a reproduction check, the run recomputes the validation Brier at 20 of the refitted models (B2 recalibrated, the E1 Cox and the E2 discrete-time hazard) and prints how far it is from the Phase 6 numbers.
 
+### 8.2 Phase 8 results (validation, run once at `d99843c`; `results/overlay/`, trials 37–44)
+
+The trades are 115,203 validation landmarks over 464 days; 4 trades ended early because their series ended. The refitted models reproduce the Phase 6 validation Brier exactly (0.07578 / 0.07490 / 0.18221).
+
+At 3% cost, with 95% month-block CIs:
+
+| Rule | Trades | Mean net return | CVaR 5% | Share ≤ −30% | Max drawdown of book |
+|---|---|---|---|---|---|
+| R0 equal weight | 115,203 | −3.66% [−6.95, −0.52] | −54.3% [−56.8, −51.7] | 13.3% | 66.7% |
+| R1 inverse volatility | 115,203 | −3.23% [−6.45, −0.05] | −51.7% [−54.2, −49.3] | 11.9% | 62.7% |
+| **R3 = R1 + exclude top decile of P(E1), stratified Cox** | 103,853 | −3.30% [−6.54, −0.24] | −51.8% [−54.2, −49.3] | 12.0% | 63.1% |
+| R3 with P(E1) from B2 (sensitivity) | 103,853 | −3.26% | −52.0% | 12.1% | 62.7% |
+| R3 with P(E2) from the discrete-time hazard (sensitivity) | 103,853 | −2.89% [−6.11, +0.33] | −49.0% [−51.7, −46.5] | 10.7% | 59.5% |
+
+| Comparison | Δ mean [95% CI] | Δ CVaR 5% [95% CI] | Δ share ≤ −30% [95% CI] | Δ max drawdown [95% CI] |
+|---|---|---|---|---|
+| **R3 (E1 Cox) vs R1 — pre-registered** | **−0.07 pt [−0.19, +0.07]** | **−0.08 pt [−0.56, +0.51]** | +0.12 pt [−0.05, +0.27] | +0.4 pt [−1.1, +1.7] |
+| R3 (B2's P(E1)) vs R1 | −0.04 pt [−0.14, +0.06] | −0.27 pt [−0.61, +0.09] | +0.17 pt [+0.02, +0.28] | +0.0 pt |
+| R3 (E2 model) vs R1 | **+0.33 pt [+0.11, +0.51]** | **+2.70 pt [+2.19, +3.30]** | **−1.18 pt [−1.35, −1.02]** | **−3.1 pt [−4.2, −0.2]** |
+| R2 (E2 model) vs R0 | +0.56 pt [+0.19, +0.86] | +4.16 pt [+3.25, +5.16] | −1.93 pt [−2.20, −1.64] | −5.2 pt [−7.0, −0.4] |
+
+- **Decision (§8.1): the overlay does not work.** R3 vs R1 with the pre-registered E1 exclusion: ΔCVaR −0.08 pt, CI [−0.56, +0.51], includes 0; Δmean −0.07 pt < 0. Excluding the day's top decile of predicted P(E1) removes neither tail risk nor mean loss, with either the feature model or B2. This fits Phases 4–6: E1 is volatility-*scaled* and ranked *inversely* by σ, so its high-risk decile is mostly calm stocks, not the deep losers.
+- **Descriptive (not a decision):** excluding by the E2 model's P(30% drop) clearly reduces tail risk. Against R1, CVaR improves by 2.7 pt and the share of ≥ 30% losers falls by 1.2 pt, with the mean slightly higher. The comparison was listed as a sensitivity before the run, but it is the third of three exclusion sources, so it is a lead for the confirmatory tests, not a result.
+- Inverse-volatility weighting alone (R1 vs R0) is the largest effect on levels: mean +0.44 pt, CVaR +2.6 pt.
+- Context: every rule loses money over validation (equal-weight book −62%, max drawdown 67%), consistent with the sibling project's finding that no entry rule in this universe beats costs. The overlay is judged on **risk reduction only**.
+
 ---
 
 ## 9. Bias checklist (verify at every phase)

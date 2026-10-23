@@ -16,7 +16,7 @@
 
 | Id | Question | Depends on | Type | Status |
 |---|---|---|---|---|
-| P1 | Close-based or low-based drawdown? | — | Development outcomes (event definition only) | Open |
+| P1 | Close-based or low-based drawdown? | — | Development outcomes (event definition only) | **Closed: low-based** |
 | P2 | Horizon H = 20 or 10 bars? | P1 | Counts | Open |
 | P3 | Primary event: volatility-scaled E1 (κ = 2) or fixed 30% E2? | P1, P2 | Development, σ-only ranking | Open |
 | P4 | Which volatility forecast inside baseline B2? | P3 | Development walk-forward | Open |
@@ -43,7 +43,9 @@ Run order: P1 → P2 → P3 → P4 → P5; P6 and P7 are independent.
 
 **Decision rule.** If spikes are **≥ 20%** of the low-only events → (a) close-based is the main version and (b) a sensitivity run. If < 20% → (b) is the main version. Tie zone 15–25% → default (a).
 
-**Decision.** —
+**Result (2026-10-23, run once, `design_log.csv`).** Development, E2, H = 20, 341,776 landmarks: 56,438 close-based events, 73,096 low-based; 16,658 low-only events, of which 255 are spikes (**1.5%**; 1.2% of the 4,995 distinct trigger bars). Every close-based event is also low-based; median time shift 0 bars (mean 1.1).
+
+**Decision.** **(b) low-based** is the main version (1.5% < 15%, outside the tie zone); (a) close-based is a sensitivity run. Note: the spike test (low < 0.8 × VWAP) only catches extreme prints; this is the rule as written.
 
 ---
 

@@ -1,0 +1,2 @@
+experiment,run_at,commit,setting,result,decision
+P1,2026-10-23T16:10:44+00:00,fa8918eed096788728e1f505234e04caa46079c6,"{""event"": ""E2"", ""horizon"": 20, ""period"": ""development"", ""spike"": ""low<0.8*vwap""}","{""landmarks"": 341776, ""events_close"": 56438, ""events_low"": 73096, ""low_only"": 16658, ""low_only_spikes"": 255, ""spike_share"": 0.015307960139272422, ""low_only_unique_bars"": 4995, ""spike_share_unique_bars"": 0.012412412412412413, ""both"": 56438, ""median_shift_bars"": 0.0, ""mean_shift_bars"": 1.0925971862929231}","{""price"": ""low""}"

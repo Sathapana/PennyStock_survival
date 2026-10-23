@@ -14,7 +14,7 @@ landmarks:
 
 events:
   horizon: 20                               # draft, P2
-  price: close                              # draft, P1: close | low
+  price: low                                # P1 decided 2026-10-23 (close = sensitivity)
   primary: E1                               # draft, P3: E1 | E2
   kappa: 2.0                                # draft, P3
   e2_drop: 0.30

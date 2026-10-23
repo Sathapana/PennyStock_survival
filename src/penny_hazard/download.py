@@ -232,30 +232,43 @@ def main() -> None:
 
     suffix = "_raw" if args.adjustment == "raw" else ""
     out_dir = ROOT / "data" / "raw" / f"{args.timeframe}{suffix}"
+    download_symbols(
+        kinds,
+        args.timeframe,
+        args.adjustment,
+        config["data"]["start"],
+        out_dir,
+        limit=args.limit,
+    )
+
+
+def download_symbols(
+    kinds: dict[str, str],
+    timeframe: str,
+    adjustment: str,
+    start: str,
+    out_dir: Path,
+    limit: int | None = None,
+) -> pd.DataFrame:
+    """Download bars for `kinds` (symbol -> kind) into out_dir; returns the log."""
     out_dir.mkdir(parents=True, exist_ok=True)
     log_path = out_dir / "_download_log.csv"
     done = set(read_log(log_path)["symbol"]) if log_path.exists() else set()
-    todo = [s for s in kinds if s not in done][: args.limit]
+    todo = [s for s in kinds if s not in done][:limit]
     print(f"{len(kinds)} candidates, {len(done)} already logged, {len(todo)} to do")
 
-    end = session_end(args.timeframe, datetime.now(UTC))
+    end = session_end(timeframe, datetime.now(UTC))
     limiter = RateLimiter(CALLS_PER_MINUTE)
     valid = [s for s in todo if VALID_TICKER.match(s)]
     invalid = [s for s in todo if not VALID_TICKER.match(s)]
     log = [log_row(s, kinds[s], "invalid_symbol", None) for s in invalid]
 
-    size = BATCH_SIZE[args.timeframe]
+    size = BATCH_SIZE[timeframe]
     batches = [valid[i : i + size] for i in range(0, len(valid), size)]
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
         futures = {
             pool.submit(
-                fetch_bars,
-                batch,
-                args.timeframe,
-                args.adjustment,
-                config["data"]["start"],
-                end,
-                limiter,
+                fetch_bars, batch, timeframe, adjustment, start, end, limiter
             ): batch
             for batch in batches
         }
@@ -282,6 +295,7 @@ def main() -> None:
         append_log(log, log_path)
     summary = read_log(log_path)
     print(summary.groupby(["kind", "status"]).size().unstack(fill_value=0))
+    return summary
 
 
 if __name__ == "__main__":

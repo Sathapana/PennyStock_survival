@@ -1,0 +1,23 @@
+# Study configuration (PROJECT.md, PROBLEMATICS.md).
+# DRAFT until the tag `spec-frozen`; after the tag nothing in this file changes.
+# Inherited data/universe settings live in config/pipeline.yaml.
+
+splits:
+  development: ["2016-01-01", "2022-12-31"]
+  validation: ["2023-01-01", "2024-12-31"]
+  test_a: ["2025-01-01", "2026-10-21"]     # run once; already seen by the sibling
+  test_b: ["2026-10-22", "2027-04-30"]     # forward landmarks; evaluated >= 2027-05-31
+  embargo_bars: 20
+
+landmarks:
+  min_prior_bars: 80                        # TA-Lib warm-up (PROJECT.md section 3)
+
+events:
+  horizon: 20                               # draft, P2
+  price: close                              # draft, P1: close | low
+  primary: E1                               # draft, P3: E1 | E2
+  kappa: 2.0                                # draft, P3
+  e2_drop: 0.30
+  e2b_drop: 0.50
+  e3_dollar_volume: 50000                   # 5-bar mean as-traded dollar volume
+  e3_window: 5

@@ -61,12 +61,14 @@ def drop_filler_bars(panel: pd.DataFrame) -> pd.DataFrame:
     return panel[panel["trade_count"] > 0]
 
 
-def load_daily(symbols: list[str]) -> tuple[pd.DataFrame, dict[str, int]]:
+def load_daily(
+    symbols: list[str], raw_dir: Path = RAW, unadjusted_dir: Path = RAW_UNADJUSTED
+) -> tuple[pd.DataFrame, dict[str, int]]:
     frames, counts = [], {"bars": 0, "unmatched": 0, "filler": 0}
     for symbol in symbols:
         name = f"{symbol.replace('/', '_')}.parquet"
-        split = pd.read_parquet(RAW / name)
-        raw = pd.read_parquet(RAW_UNADJUSTED / name)
+        split = pd.read_parquet(raw_dir / name)
+        raw = pd.read_parquet(unadjusted_dir / name)
         frame = combine_adjustments(split, raw)
         counts["unmatched"] += max(len(split), len(raw)) - len(frame)
         kept = drop_filler_bars(frame)

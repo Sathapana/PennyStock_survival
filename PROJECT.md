@@ -204,6 +204,17 @@ Measured on the 589,609 member-days: none of the 7 new features is missing; `max
   | E2 (30%) | 21.4% [17.8, 25.1] | 3.4% [2.0, 5.2] |
 
   Random walk on closes with the stock's own σ: 5.2% for E1. E1 falls steeply with σ quintile in **both** sets (penny 15.8% → 2.4%, mid-cap 17.0% → 6.2%); E2 rises with σ. Mid-cap set: close ≥ $10 and 20-bar median dollar volume ≥ $20M from (a) the copied penny panel's own mid-cap days (12.5% of member-days — stocks that later fell below $5) and (b) SIP downloads of the 3,534 other exchange-listed candidates (3,482 with bars), cleaned with the ported quality pipeline; 937–1,932 members per day.
+- Baselines (Phase 5, development walk-forward 2018–2022, 260,131 test landmarks; `results/baselines/`, trials 1–12). IPCW Brier at k = 20, difference vs B2 (recalibrated) with 95% month-block CI:
+
+  | Model | E1 Brier | Δ vs B2 [95% CI] | E1 calib. slope | E2 Brier | Δ vs B2 [95% CI] | E2 calib. slope |
+  |---|---|---|---|---|---|---|
+  | B0 Kaplan-Meier | 0.09236 | +0.00213 [+0.00155, +0.00276] | — | 0.19210 | +0.01678 [+0.01161, +0.02296] | — |
+  | B1 Cox on log σ | 0.09063 | +0.00040 [−0.00031, +0.00122] | 1.79 | 0.17777 | +0.00246 [+0.00027, +0.00482] | 0.84 |
+  | B2 raw | 0.09021 | −0.00002 [−0.00293, +0.00260] | 0.14 | 0.17122 | −0.00409 [−0.00938, +0.00063] | 0.47 |
+  | **B2 recalibrated (the bar)** | **0.09023** | 0 | **0.99** | **0.17531** | 0 | **1.10** |
+  | Level 1 (Student-t, recal.) | 0.08954 | −0.00069 [−0.00108, −0.00025] | 1.42 | 0.17254 | −0.00277 [−0.00457, −0.00126] | 0.91 |
+
+  Uno's C at τ = 20: B2 0.672 (E1), 0.655 (E2); B1 0.674 / 0.640. B2 is well calibrated in slope for E1 but under-predicts the level (8.7% predicted vs 10.3% observed): every fold trains on earlier, calmer years. Design effect of the *paired* Brier difference under month blocks: 60–150 (E1); a 6-month Test B gives a standard error of the difference of about 0.0007–0.0025 for E1, so differences smaller than ~1.5–5% of the Brier score cannot be resolved there.
 - Proportional-hazards check: Schoenfeld residuals; if violated, stratify by σ tercile.
 - Level 2 uses the same 22 features for every event; no per-event feature selection.
 - Discrete-time hazard: all development landmarks (P5, m = 1), lbfgs fit, standard errors from a chunked Hessian.

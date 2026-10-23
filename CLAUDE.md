@@ -4,7 +4,7 @@ Guidance for Claude Code (and any collaborator) working in this repository.
 
 ## Project status
 
-**Phase 0 complete (2026-10-23). Spec is a DRAFT until the tag `spec-frozen` (end of Phase 2).**
+**Phase 1 complete (2026-10-23). Spec is a DRAFT until the tag `spec-frozen` (end of Phase 2).**
 
 Research question: for a volatile US small cap ($0.50–$5) on a given day, what is the probability of a crash within the next 20 trading days, and does anything predict it better than a **volatility forecast plugged into a random walk** (baseline B2)? "Nothing beats B2" is an equally valid outcome.
 
@@ -15,6 +15,7 @@ Documents, in reading order:
 - `PROJECT.md`: specification (data, universe, events, features, models, validation, overlay, bias checklist).
 - `PROBLEMATICS.md`: open design questions P1–P7, each settled by an experiment with a decision rule written before it runs.
 - `PROVENANCE.md` / `provenance.json`: copied data, sibling commit, SHA-256, row counts.
+- `config/pipeline.yaml`: data/universe settings inherited unchanged from the sibling's `grid.yaml`; read by the ported modules. Never edit.
 
 Work phase by phase. Do not start a phase before the previous one's exit criterion is met.
 

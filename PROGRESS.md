@@ -8,7 +8,14 @@
 
 **What this is:** Survival-analysis study of crash timing in the sibling project's point-in-time universe of volatile US small caps. Core question: does anything beat a volatility-forecast random-walk baseline (B2)? "Done" = Phase 9 report written, positive or negative.
 
-**▶ Next step:** Phase 1. Port `download.py`, `reference.py`, `quality.py`, `universe.py` and the 15-feature code (`triggers.add_trigger_features` + `experiments/LogisticRegression/features.py`) from the sibling at commit `1c7094c`, with their tests. Exit: ported tests pass under pandas 2.3, and the universe rebuilt from the copied panel equals `data/processed/universe.parquet`.
+**▶ Next step:** Phase 2. Write `events.py` test-first (synthetic paths: crash on first bar, crash on last bar, no crash, series ends inside window, peak after t), then event counts per period, then experiments P1 → P7 from `PROBLEMATICS.md` logged in `design_log.csv`.
+
+**Done & verified (Phase 1, 2026-10-23):**
+- Ported from sibling commit `1c7094c` into `penny_hazard`: `download.py`, `reference.py`, `quality.py`, `universe.py`, `features.py` (= `triggers.add_trigger_features` + LR `features.py`), with tests (`test_download`, `test_reference`, `test_quality`, `test_universe`, `test_features`, `test_config`). 52 tests pass under pandas 2.3.3 (about 40 s, including two full-data tests).
+- Port changes: config read from `config/pipeline.yaml` (sibling `grid.yaml` data + universe sections, unchanged values, asserted by `test_config.py`). Writers output to `data/derived/`, never `data/processed/`. `reference.py` refuses to overwrite an existing snapshot. `download.py --universe-only` takes `--universe PATH`. `gap_up_next` / `confirmed_next` (read bar t+1) **not ported**: look-ahead, unused by the 15 features.
+- Exit criterion met: `uv run python -m penny_hazard.universe` rebuilds the universe from the copied panel in about 12 s → `data/derived/universe.parquet`. Equal to the copy: 589,609 rows, 0 membership differences, 0 rank mismatches, max |diff| 0.0 on sigma, close_raw, median_dollar_volume. Asserted by `test_universe_rebuilt_from_copied_panel_equals_copy`.
+- Bonus (part of the Phase 3 exit, done early): `uv run python -m penny_hazard.features` → `data/derived/features_ported.parquet`. The 15 features are **identical** to `sibling_features.parquet` (`assert_frame_equal` on the whole table, in `test_ported_features_equal_sibling_table`).
+- pandas < 3 caused no porting problems; the lifelines question is still open but no longer pressing.
 
 **Done & verified (Phase 0):**
 - `uv` package `penny-hazard` (src layout, Python 3.12 pinned), runtime + dev dependencies locked in `uv.lock` (138 packages).
@@ -20,7 +27,8 @@
 
 **Blockers / open questions:**
 - Design questions P1–P7: `PROBLEMATICS.md` (to settle in Phase 2).
-- pandas < 3 (lifelines constraint). Alternative if this hurts porting: drop lifelines and use scikit-survival + statsmodels `PHReg`. Not decided.
+- pandas < 3 (lifelines constraint). It did not hurt porting (Phase 1). Alternative if needed later: drop lifelines and use scikit-survival + statsmodels `PHReg`. Not decided.
+- `quality.py` and `download.py` are ported and unit-tested but not run end to end here (the raw bars stay in the sibling). Their first real run is on new data: forward test / mid-cap set (Phase 4). That run will also need an output location per data set, so new data does not mix with the copied panel.
 
 **Key decisions (do not re-litigate):**
 - Separate project. Data copied with checksums, code ported, never import `penny_entry`.
@@ -32,7 +40,8 @@
 - Design questions are settled only by `PROBLEMATICS.md` experiments with rules written first.
 
 **Where things live:**
-- Spec `PROJECT.md` · problems `PROBLEMATICS.md` · data record `provenance.json` · frozen config `config/frozen.yaml` (Phase 2) · logs `design_log.csv`, `trials_log.csv` (created at first run).
+- Spec `PROJECT.md` · problems `PROBLEMATICS.md` · data record `provenance.json` · inherited pipeline config `config/pipeline.yaml` · frozen config `config/frozen.yaml` (Phase 2) · logs `design_log.csv`, `trials_log.csv` (created at first run).
+- Derived outputs (git-ignored, reproducible): `data/derived/universe.parquet`, `data/derived/features_ported.parquet`.
 - Verify state: `git log --oneline`, `uv run pytest`, `uv run python -m penny_hazard.provenance verify`.
 
 ---
@@ -49,11 +58,11 @@ Each phase has an exit criterion. Do not start a phase before the previous one's
 - [x] `CLAUDE.md`, `PROGRESS.md`, `.gitignore`, `.env.example`
 - **Exit:** checksums verified; 5,264,241 panel rows and 589,609 member-days load ✅
 
-### Phase 1 — Port sibling code
-- [ ] Port `download.py`, `reference.py`, `quality.py`, `universe.py` + tests
-- [ ] Port feature code into `features.py` (15 features) + tests
-- [ ] Rebuild universe from the copied panel
-- **Exit:** ported tests pass; rebuilt universe equals `universe.parquet`
+### Phase 1 — Port sibling code ✅
+- [x] Port `download.py`, `reference.py`, `quality.py`, `universe.py` + tests
+- [x] Port feature code into `features.py` (15 features) + tests
+- [x] Rebuild universe from the copied panel
+- **Exit:** ported tests pass; rebuilt universe equals `universe.parquet` ✅ (exact)
 
 ### Phase 2 — Events and design decisions
 - [ ] `events.py` test-first (synthetic paths: crash on first bar, crash on last bar, no crash, series ends inside window, peak after t)
@@ -99,3 +108,4 @@ Each phase has an exit criterion. Do not start a phase before the previous one's
 - Counts-only check on development: E1 (κ = 2, H = 20) 7.4% of landmarks (random walk 6.6%); κ = 2.5: 4.0% vs 1.8%.
 - Wrote `PROJECT.md` (draft) and `PROBLEMATICS.md`.
 - Phase 0 completed: package scaffolded, dependencies locked (pandas < 3 forced by lifelines 0.30.3), data copied and verified.
+- Phase 1 completed: five modules + tests ported; `config/pipeline.yaml` added; rebuilt universe and the 15 ported features both reproduce the sibling's files exactly.

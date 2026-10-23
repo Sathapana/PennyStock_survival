@@ -1,0 +1,19 @@
+# Data pipeline settings inherited unchanged from the sibling project
+# (PenyStock_prediction config/grid.yaml, commit 1c7094c, frozen there 2026-10-22).
+# Read by the ported modules: download, reference, universe. Do not edit: the copied
+# universe.parquet was built with these values, and new data must be built identically.
+# Study-specific choices (kappa, H, features, splits, decision rule) go to frozen.yaml.
+
+data:
+  provider: alpaca
+  feed: sip            # never the default IEX feed
+  start: "2016-01-01"
+
+universe:
+  exchanges: [NYSE, NASDAQ, AMEX]   # AMEX = NYSE American
+  min_close: 0.50
+  max_close: 5.00
+  dollar_volume_window: 20          # trading days, median
+  min_median_dollar_volume: 500000
+  volatility_window: 60             # trading days, std of daily log returns, excludes t
+  top_n_by_volatility: 250

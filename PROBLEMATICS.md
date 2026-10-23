@@ -17,7 +17,7 @@
 | Id | Question | Depends on | Type | Status |
 |---|---|---|---|---|
 | P1 | Close-based or low-based drawdown? | — | Development outcomes (event definition only) | **Closed: low-based** |
-| P2 | Horizon H = 20 or 10 bars? | P1 | Counts | Open |
+| P2 | Horizon H = 20 or 10 bars? | P1 | Counts | **Closed: H = 20** |
 | P3 | Primary event: volatility-scaled E1 (κ = 2) or fixed 30% E2? | P1, P2 | Development, σ-only ranking | Open |
 | P4 | Which volatility forecast inside baseline B2? | P3 | Development walk-forward | Open |
 | P5 | Training density: all landmarks or a subsample? | P2 | Compute only | Open |
@@ -66,7 +66,18 @@ Run order: P1 → P2 → P3 → P4 → P5; P6 and P7 are independent.
 
 **Expected outcome (stated for honesty).** A longer horizon always gives more events, so the rule will almost certainly keep H = 20. The experiment mainly documents the counts and the effective sample size of Test B.
 
-**Decision.** —
+**Result (2026-10-23, low-based events per P1, `results/design/P2_counts.csv`).**
+
+| H | Event | Dev events (rate) | Val events (rate) | Projected Test B events | Design effect (month blocks) |
+|---|---|---|---|---|---|
+| 20 | E1 κ = 2 | 33,446 (9.8%) | 9,819 (8.2%) | 3,058 | 585 |
+| 20 | E2 | 73,096 (21.4%) | 33,074 (27.5%) | 6,683 | 763 |
+| 10 | E1 κ = 2 | 28,335 (8.2%) | 8,311 (6.8%) | 2,572 | 374 |
+| 10 | E2 | 27,231 (7.9%) | 12,817 (10.4%) | 2,472 | 482 |
+
+The design effect is the variance of the development event *rate* under a calendar-month block bootstrap divided by the binomial variance. It is dominated by month-to-month swings of the crash rate (regimes), so a 6-month Test B carries only a few effective months. The H1 test compares paired Brier scores with B2, where common swings cancel, so its design effect should be far smaller; to be measured in Phase 5.
+
+**Decision.** **H = 20** (≥ 1,000 projected Test B events for both candidates); H = 10 is a sensitivity run.
 
 ---
 

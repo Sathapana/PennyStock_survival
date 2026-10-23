@@ -13,7 +13,7 @@ landmarks:
   min_prior_bars: 80                        # TA-Lib warm-up (PROJECT.md section 3)
 
 events:
-  horizon: 20                               # draft, P2
+  horizon: 20                               # P2 decided 2026-10-23 (H = 10 = sensitivity)
   price: low                                # P1 decided 2026-10-23 (close = sensitivity)
   primary: E1                               # draft, P3: E1 | E2
   kappa: 2.0                                # draft, P3

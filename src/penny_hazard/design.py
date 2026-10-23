@@ -564,55 +564,103 @@ def person_period_size(
     return chosen, int(np.minimum(chosen["n_follow"], horizon).sum())
 
 
-def p5_worker(m: int) -> dict:
-    """Fit a logistic GLM on random features and random labels; report cost."""
+def p5_worker(m: int, n_rows: int, solver: str = "glm") -> dict:
+    """Fit a logistic model on random features and random labels; report cost.
+
+    solver: "glm" = statsmodels GLM (IRLS), "lbfgs" = scikit-learn, no penalty.
+
+    Only the model is built here (row count from the parent), so the process peak
+    memory is the fit's own. A MemoryError is a result: that m does not fit."""
     import psutil
     import statsmodels.api as sm
 
-    config = ev.load_config()
-    horizon = config["events"]["horizon"]
-    lm, _ = ev.landmark_table(config, horizon)
-    lm = lm[development(lm)]
-    _, n_rows = person_period_size(lm, m, horizon)
     rng = np.random.default_rng(m)
     n_cols = P5_FEATURES + P5_SPLINE_COLUMNS
-    start = clock.perf_counter()
-    x = sm.add_constant(rng.standard_normal((n_rows, n_cols)), prepend=True)
-    y = (rng.uniform(size=n_rows) < 0.005).astype(float)
-    fit = sm.GLM(y, x, family=sm.families.Binomial()).fit()
-    seconds = clock.perf_counter() - start
-    info = psutil.Process().memory_info()
-    peak = getattr(info, "peak_wset", None) or info.rss
-    return {
+    row = {
         "m": m,
+        "solver": solver,
         "rows": n_rows,
         "columns": n_cols + 1,
-        "seconds": seconds,
-        "peak_bytes": int(peak),
-        "iterations": int(fit.fit_history["iteration"]),
+        "status": "ok",
     }
+    start = clock.perf_counter()
+    try:
+        x = sm.add_constant(rng.standard_normal((n_rows, n_cols)), prepend=True)
+        y = (rng.uniform(size=n_rows) < 0.005).astype(float)
+        if solver == "glm":
+            fit = sm.GLM(y, x, family=sm.families.Binomial()).fit()
+            row["iterations"] = int(fit.fit_history["iteration"])
+        else:
+            from sklearn.linear_model import LogisticRegression
+
+            fit = LogisticRegression(C=np.inf, max_iter=200).fit(x[:, 1:], y)
+            row["iterations"] = int(fit.n_iter_[0])
+    except MemoryError:
+        row["status"] = "memory_error"
+    row["seconds"] = clock.perf_counter() - start
+    info = psutil.Process().memory_info()
+    row["peak_bytes"] = int(getattr(info, "peak_wset", None) or info.rss)
+    return row
 
 
 def run_p5(config: dict, commit: str) -> None:
     import psutil
 
-    runs = []
-    for m in (1, 2, 5):
-        out = subprocess.run(
-            [sys.executable, "-m", "penny_hazard.design", "p5-worker", "--m", str(m)],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        runs.append(json.loads(out.stdout.strip().splitlines()[-1]))
-        print(runs[-1])
+    horizon = config["events"]["horizon"]
+    lm, _ = ev.landmark_table(config, horizon)
+    lm = lm[development(lm)]
     ram = psutil.virtual_memory().total
-    decision = {"m": decide_p5(runs, ram)}
+    runs = []
+    for solver, m in [(s, m) for s in ("lbfgs", "glm") for m in (1, 2, 5)]:
+        _, n_rows = person_period_size(lm, m, horizon)
+        out = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "penny_hazard.design",
+                "p5-worker",
+                "--m",
+                str(m),
+                "--rows",
+                str(n_rows),
+                "--solver",
+                solver,
+            ],
+            capture_output=True,
+            check=False,
+            text=True,
+        )
+        if out.returncode == 0:
+            runs.append(json.loads(out.stdout.strip().splitlines()[-1]))
+        else:  # crashed outside Python's MemoryError (e.g. killed): does not fit
+            error = (out.stderr.strip().splitlines() or ["?"])[-1]
+            runs.append(
+                {
+                    "m": m,
+                    "solver": solver,
+                    "rows": n_rows,
+                    "status": f"failed: {error[:200]}",
+                    "seconds": np.nan,
+                    "peak_bytes": np.inf,
+                }
+            )
+        print(runs[-1], flush=True)
+    passed = [r for r in runs if r["status"] == "ok"]
+    decision = {"m": decide_p5(passed, ram)}
+    fitting = [
+        r
+        for r in passed
+        if r["m"] == decision["m"]
+        and r["peak_bytes"] < 0.5 * ram
+        and r["seconds"] < 30 * 60
+    ]
+    decision["solvers_passing"] = [r["solver"] for r in fitting]
     save_table(pd.DataFrame(runs), "P5_compute.csv")
     append_log(
         "P5",
         {
-            "model": "statsmodels GLM binomial (IRLS)",
+            "model": "logistic: sklearn lbfgs (no penalty) and statsmodels GLM (IRLS)",
+            "columns": 1 + P5_FEATURES + P5_SPLINE_COLUMNS,
             "features": "random normal",
             "labels": "random, p=0.005",
             "ram_bytes": ram,
@@ -853,10 +901,12 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("experiment", choices=[*RUNNERS, "p5-worker"])
     parser.add_argument("--m", type=int, default=1)
+    parser.add_argument("--rows", type=int, default=0)
+    parser.add_argument("--solver", choices=["glm", "lbfgs"], default="glm")
     parser.add_argument("--sample", type=int, default=P6_SAMPLE)
     args = parser.parse_args()
     if args.experiment == "p5-worker":
-        print(json.dumps(p5_worker(args.m)))
+        print(json.dumps(p5_worker(args.m, args.rows, args.solver)))
         return
     commit = git_commit(require_clean=True)
     config = ev.load_config()

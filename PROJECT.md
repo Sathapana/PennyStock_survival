@@ -25,7 +25,7 @@ Why this target, after a negative entry-timing result: price *direction* is clos
 
 ### Pre-registered question
 
-- **H1:** the best interpretable model (§6, level 2) improves the IPCW Brier score at k = 20 over the **volatility-forecast random-walk baseline B2** (§6), with a 95% block-bootstrap CI excluding 0, on validation *and* on the forward test.
+- **H1:** the best interpretable model (§6, level 2) improves the IPCW Brier score at k = 20 over the **recalibrated volatility-forecast random-walk baseline B2** (§6), with a 95% block-bootstrap CI excluding 0, on validation *and* on the forward test.
 - **H0 (equally valid outcome):** crash timing in this universe is explained by a good volatility forecast; technical features add nothing measurable.
 
 ### Non-goals
@@ -67,7 +67,7 @@ Why this target, after a negative entry-timing result: price *direction* is clos
 ### 2.3 New data
 
 - **Forward test:** daily bars from 2026-10-22 onward (Alpaca, same pipeline). Never inspected before the single forward evaluation (§7).
-- **Mid-cap reference set** (descriptive Kaplan-Meier comparison only, §6 level 0): ~500 exchange-listed symbols with as-traded close ≥ $10 and 20-day median dollar volume ≥ $10M on the landmark date (point-in-time; market cap is not used because shares outstanding are not point-in-time).
+- **Mid-cap reference set** (descriptive Kaplan-Meier comparison only, §6 level 0): exchange-listed symbols with as-traded close ≥ $10 and 20-day median dollar volume ≥ **$20M** (P6) on the landmark date (point-in-time; market cap is not used because shares outstanding are not point-in-time).
 - **Phase-2 extension only:** SEC EDGAR (§10).
 
 ### 2.4 Inherited invariants
@@ -83,7 +83,7 @@ Why this target, after a negative entry-timing result: price *direction* is clos
 
 Unchanged from the sibling project and **reused from `universe.parquet`**: at the close of t, NYSE / Nasdaq / NYSE American, as-traded close $0.50–$5, 20-day median dollar volume ≥ $500k, top 250 by 60-day σ (σ excludes day t). Fewer than 250 members per day before 2020 (cap does not bind) — accepted, reported.
 
-**Landmark eligibility:** a member-day is a landmark if its series has ≥ 80 bars before t (warm-up of the TA-Lib indicators, §5). Share of member-days excluded is reported.
+**Landmark eligibility:** a member-day is a landmark if its series has ≥ 80 bars before t (warm-up of the TA-Lib indicators, §5). Share of member-days excluded: 5,503 of 589,609 (0.93%); 584,106 landmarks.
 
 ---
 
@@ -93,7 +93,7 @@ Unchanged from the sibling project and **reused from `universe.parquet`**: at th
 
 - c_s = log of split-adjusted close of the series at bar s. Time k counts **bars of the series after t** (filler bars are already dropped).
 - Running peak from the landmark: M_{t,k} = max_{0 ≤ j ≤ k} c_{t+j} (the peak **includes day t** and never looks before t — a pre-t peak would make stocks already down "half-dead" at t = 0).
-- Log drawdown: D_{t,k} = c_{t+k} − M_{t,k} ≤ 0.
+- Log drawdown (main, **low-based**, P1): D_{t,k} = ℓ_{t+k} − M_{t,k−1}, with ℓ the log split-adjusted **low** — the bar's low against the highest close seen before that bar (from t on). Close-based sensitivity: c_{t+k} − M_{t,k}.
 - σ_t = `sigma` from `universe.parquet`. Horizon **H = 20** bars.
 
 ### 4.2 Event definitions
@@ -105,9 +105,20 @@ Unchanged from the sibling project and **reused from `universe.parquet`**: at th
 | E2b | Secondary | same with log(0.50) | Severe crash |
 | E3 | Secondary, separate target | first k with 5-day mean as-traded dollar volume < $50,000 | Liquidity death (rare, partly mechanical — reported, not the focus) |
 
-Close-based (not intraday lows): avoids bad prints and needs no hourly data. Sensitivity run with lows reported.
+**Low-based** (P1, decided 2026-10-23): bad prints were 1.5% of the events lows add, below the 15% that would have kept closes. Close-based events are the sensitivity run.
 
-### 4.3 Event counts (counts only — no model, no features; development period 2016–22, landmarks with a full 20-bar window, n = 350,285)
+### 4.3 Event counts (counts only — no model, no features; development period 2016–22)
+
+Frozen definitions (low-based, H = 20; development landmarks with the window inside the period, n = 341,776; `results/design/P2_counts.csv`, `P3_sigma_concordance.csv`):
+
+| Event | Dev events (rate) | Validation events (rate) | Random walk, trailing σ, closes only |
+|---|---|---|---|
+| E1, κ = 1.5 | 68,199 (20.0%) | — | 16.4% |
+| **E1, κ = 2.0** | **33,446 (9.8%)** | 9,819 (8.2%) | 5.2% |
+| E1, κ = 2.5 | 18,027 (5.3%) | — | 1.3% |
+| E2 (30%) | 73,096 (21.4%) | 33,074 (27.5%) | 23.1% (mean) |
+
+Earlier draft, close-based, landmarks with a full 20-bar window, n = 350,285:
 
 | Event | Observed rate | Driftless random walk with trailing σ |
 |---|---|---|
@@ -116,7 +127,7 @@ Close-based (not intraday lows): avoids bad prints and needs no hourly data. Sen
 | E1, κ = 2.5 | 4.0% | 1.8% |
 | E2 (30%) | 16.5% | — |
 
-κ = 2.0 is chosen from counts (enough events, ~26k) — κ = 1.5 and 2.5 are reported as sensitivity, not selected on outcomes. The ratio observed / random walk rising with κ (0.8 → 1.1 → 2.2) is the fat-tail signature this project studies.
+κ = 2.0 kept by P3 (≥ 15,000 development events) — κ = 1.5 and 2.5 are reported as sensitivity, not selected on outcomes. The ratio observed / random walk rising with κ (0.8 → 1.1 → 2.2) is the fat-tail signature this project studies.
 
 ### 4.4 Censoring
 
@@ -156,7 +167,7 @@ Rules:
 | 0 | Kaplan-Meier: penny universe vs mid-cap reference; by year; by σ quintile | Descriptive only |
 | B0 | Kaplan-Meier on training landmarks (same S(k) for everyone) | Floor |
 | B1 | σ only (Cox on log σ_t) | "Is it just volatility?" |
-| **B2** | **Volatility-forecast random walk:** σ̂_{t,H} from a pooled HAR model (realized volatility regressed on past 1-, 5-, 22-day realized volatility, fitted on development), then P(crash by k) for a driftless (martingale) log-price random walk with daily Gaussian steps of size σ̂, precomputed once as a Monte-Carlo lookup table over (σ̂, threshold, k) | **The bar to beat** — a first-passage model of a diffusion, no fitted crash parameters |
+| **B2** | **Recalibrated volatility-forecast random walk:** σ̂_{t,H} from a pooled HAR model (log realized variance over the next H bars regressed on log past 1-, 5-, 22-bar realized variance, smearing retransform), then p = P(crash by k) for a driftless (martingale) log-price random walk with daily Gaussian steps of size σ̂, from a Monte-Carlo lookup table over (threshold / σ̂, k); then **logistic recalibration** logit P = a + b·logit p, a and b fitted on each training set (P4). Raw B2 (no recalibration) always reported | **The bar to beat** — volatility forecast only; two fitted calibration parameters. P4 found the raw random walk badly calibrated for E1 (slope 0.14, predicted 8.6% vs 10.3% observed); the recalibration was chosen by the project owner after seeing that result (rule gap), and is flagged as such |
 | 1 | B2 with Student-t steps (degrees of freedom fitted on development) | Fat tails without features |
 | **2** | **Cox proportional hazards** on the 22 features (landmark covariates are fixed at t, so no time-varying machinery) and a **discrete-time hazard** logistic model (person-period rows, with spline terms for k and the main features) | **Interpretable core** — hazard ratios per feature |
 | 3 | Random survival forest (scikit-survival; trained on a subsample of ≤ 50k landmarks) | Non-linearity / interactions check |

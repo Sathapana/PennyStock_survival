@@ -236,6 +236,7 @@ SEC EDGAR (the US regulator's filing database) provides point-in-time data for f
 ```
 PennyStock_survival/
 ├── PROJECT.md            # this file
+├── PROBLEMATICS.md       # design questions settled by experiment (Phase 2)
 ├── PROGRESS.md           # handoff log + roadmap (to create)
 ├── CLAUDE.md             # working rules (to create)
 ├── PROVENANCE.md         # copied files: source, commit, SHA-256, rows
@@ -257,7 +258,8 @@ PennyStock_survival/
 │   └── overlay.py        # R0–R3
 ├── tests/
 ├── notebooks/            # EDA only, imports penny_hazard
-└── trials_log.csv
+├── design_log.csv        # runs of PROBLEMATICS.md experiments
+└── trials_log.csv        # model trials (deflated Sharpe)
 ```
 
 - `uv` only: `uv init --package --name penny-hazard` in place, `uv python pin 3.12`.
@@ -273,7 +275,7 @@ PennyStock_survival/
 |---|---|---|
 | 0 | `uv` project, deps, copy data (§2.1), `PROVENANCE.md` | Checksums verified; 5,264,241 panel rows and 589,609 member-days load |
 | 1 | Port modules + tests (§2.2) | Ported tests pass; universe rebuilt from the copied panel equals `universe.parquet` |
-| 2 | `events.py` test-first (synthetic paths: crash first bar, crash last bar, no crash, series ends inside window, peak after t); event counts per period (counts only) | Tests pass; counts table; `config/frozen.yaml` committed; tag **`spec-frozen`** |
+| 2 | `events.py` test-first (synthetic paths: crash first bar, crash last bar, no crash, series ends inside window, peak after t); event counts per period; experiments P1–P7 of `PROBLEMATICS.md` | Tests pass; every experiment has a decision; `config/frozen.yaml` committed; tag **`spec-frozen`** |
 | 3 | `features.py` (22 features) | Truncation test passes; ported features equal `sibling_features.parquet` |
 | 4 | Level 0 Kaplan-Meier (download mid-cap reference set) | Plots + table |
 | 5 | Baselines B0, B1, B2, level 1 | B2 calibration on development walk-forward reported |
@@ -284,13 +286,9 @@ PennyStock_survival/
 
 ---
 
-## 13. Open questions (settle before `spec-frozen`)
+## 13. Open questions → `PROBLEMATICS.md`
 
-- Horizon H = 20 bars (matches the sibling) vs 10?
-- E1 primary with κ = 2.0 — or E2 (30%) primary for readability?
-- Close-based vs low-based drawdown as the main version?
-- Mid-cap reference thresholds ($10 / $10M) for the descriptive comparison.
-- Cost assumption (3%) for the overlay book — still uncalibrated.
+The open design questions are settled by experiments in `PROBLEMATICS.md`, each with a decision rule written before it is run (development data or counts only, logged in `design_log.csv`): P1 close- vs low-based drawdown · P2 horizon H · P3 primary event (E1 vs E2) · P4 volatility forecast inside B2 · P5 training density · P6 mid-cap reference thresholds · P7 overlay cost. Values in this file marked "draft" are replaced by those decisions before `spec-frozen`.
 
 ---
 

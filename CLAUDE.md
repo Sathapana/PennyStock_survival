@@ -36,6 +36,10 @@ uv run python -m penny_hazard.walkforward        # baselines, development walk-f
 uv run python -m penny_hazard.models ph-check     # Schoenfeld PH check (slow: ~2 h) -> results/models/
 uv run python -m penny_hazard.models develop      # level 2 vs B2 on the development walk-forward (clean tree)
 uv run python -m penny_hazard.models validate     # level 2 selection + decision rule on validation (RUN ONCE, done)
+uv run python -m penny_hazard.phase7 compute-check # Phase 7 step 0: timing + placement (no outcome)
+uv run python -m penny_hazard.phase7 tune         # Phase 7 tuning on the 2021-22 inner split (development)
+uv run python -m penny_hazard.phase7 develop      # Phase 7 walk-forward vs B2 and level 2
+uv run python -m penny_hazard.phase7 validate     # Phase 7 validation (RUN ONCE)
 uv run pytest                                    # all tests
 uv run ruff check . && uv run ruff format .
 uv run jupyter lab

@@ -257,6 +257,16 @@ Reused unchanged: `models.Preprocessor`, `models.sigma_terciles`, `walkforward` 
 
 ---
 
+## Amendments
+
+Changes after the binding commit (`bb78f0f`), each dated and made before the step it affects.
+
+- **2026-10-23, before step 0 (implementation details, no outcome seen):**
+  1. Checkpoint and resume (§6.4) are implemented for **WTTE-RNN only**. DeepSurv always runs locally (§6.3, point 2) and trains full-batch in minutes; checkpointing every step would cost more than restarting a fit.
+  2. Step 0 times **partial fits** on each event's tune-train set: RSF one full fit at the most expensive grid point (min_samples_leaf 50, max_features 0.5) plus prediction on 5,000 landmarks; DeepSurv 5 full-batch steps and one monitor pass of the largest network (2 × 64); WTTE-RNN one epoch and one monitor pass of the largest network (hidden 64). Estimates use the maximum step / epoch counts (1,000 / 40), so they are upper bounds; neural-network cost is taken as proportional to training rows, RSF fit cost as fixed (50k subsample).
+  3. WTTE-RNN's head bounds β with `clamp(softplus(b), 0.05, 5)` as written in §3.3; the head is initialized at α = α₀, β = 1.
+  4. The B2 (recalibrated) and level-2 models are refitted inside the Phase 7 develop and validate runs to obtain paired per-landmark Brier terms; they are deterministic, are not logged again as trials, and the validate run prints their difference from the Phase 6 validation numbers (expected 0).
+
 ## References
 
 - Ishwaran, H., Kogalur, U. B., Blackstone, E. H. & Lauer, M. S. (2008). Random survival forests. *Annals of Applied Statistics* 2(3).

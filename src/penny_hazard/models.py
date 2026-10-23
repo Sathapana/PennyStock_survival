@@ -304,10 +304,12 @@ def summarize_run(
     return summary
 
 
-def trial_rows(summary: pd.DataFrame, period: str, setting: dict) -> list[dict]:
+def trial_rows(
+    summary: pd.DataFrame, period: str, setting: dict, phase: int = 6
+) -> list[dict]:
     return [
         {
-            "phase": 6,
+            "phase": phase,
             "event": row["event"],
             "model": row["model"],
             "period": period,

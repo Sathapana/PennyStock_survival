@@ -257,12 +257,14 @@ def pooled_calibration(run: dict, name: str, horizon: int) -> tuple[dict, pd.Dat
     return fit, reliability.assign(model=name)
 
 
-def paired_summary(run: dict, n_boot: int = 1000, seed: int = 0) -> pd.DataFrame:
-    """Pooled Brier at 20 and IBS per model, differences vs REFERENCE with CIs, and the
-    design effect of the paired difference."""
+def paired_summary(
+    run: dict, n_boot: int = 1000, seed: int = 0, reference: str = REFERENCE
+) -> pd.DataFrame:
+    """Pooled Brier at 20 and IBS per model, differences vs `reference` with CIs, and
+    the design effect of the paired difference."""
     months = run["rows"]["month"].to_numpy()
-    ref20 = run["brier"][REFERENCE][:, -1]
-    ref_ibs = run["brier"][REFERENCE].mean(axis=1)
+    ref20 = run["brier"][reference][:, -1]
+    ref_ibs = run["brier"][reference].mean(axis=1)
     out = []
     for name, terms in run["brier"].items():
         b20, ibs = terms[:, -1], terms.mean(axis=1)
@@ -288,7 +290,7 @@ def paired_summary(run: dict, n_boot: int = 1000, seed: int = 0) -> pd.DataFrame
             "diff_ibs_lo": float(np.percentile(reps[:, 2], 2.5)),
             "diff_ibs_hi": float(np.percentile(reps[:, 2], 97.5)),
         }
-        if name != REFERENCE:
+        if name != reference:
             naive = np.var(d20, ddof=1) / len(d20)
             boot = np.var(reps[:, 1], ddof=1)
             monthly = pd.Series(d20).groupby(months).mean()
@@ -340,7 +342,21 @@ def append_trials(rows: list[dict], commit: str, path: Path = TRIALS_LOG) -> Non
 # --------------------------------------------------------------------------- plots
 
 
-def plot_reliability(reliability: pd.DataFrame, label: str, path: Path) -> None:
+RELIABILITY_SHOWN = {
+    "B1_cox_sigma": "#2a78d6",
+    "B2_raw": "#eb6834",
+    "B2_recal": "#1baf7a",
+    "L1_t_recal": "#eda100",
+}
+
+
+def plot_reliability(
+    reliability: pd.DataFrame,
+    label: str,
+    path: Path,
+    shown: dict | None = None,
+    period: str = "development walk-forward 2018-2022",
+) -> None:
     import matplotlib
 
     matplotlib.use("Agg")
@@ -348,12 +364,7 @@ def plot_reliability(reliability: pd.DataFrame, label: str, path: Path) -> None:
 
     from penny_hazard.km import GRID, INK, INK_2, MUTED, SURFACE
 
-    shown = {
-        "B1_cox_sigma": "#2a78d6",
-        "B2_raw": "#eb6834",
-        "B2_recal": "#1baf7a",
-        "L1_t_recal": "#eda100",
-    }
+    shown = shown or RELIABILITY_SHOWN
     fig, ax = plt.subplots(figsize=(5.5, 5), facecolor=SURFACE)
     ax.set_facecolor(SURFACE)
     top = float(reliability[["predicted", "observed"]].max().max()) * 1.08
@@ -381,7 +392,7 @@ def plot_reliability(reliability: pd.DataFrame, label: str, path: Path) -> None:
     ax.set_xlabel("mean predicted P(crash by 20 bars), decile", color=INK_2)
     ax.set_ylabel("observed (IPCW)", color=INK_2)
     ax.set_title(
-        f"{label}: calibration, development walk-forward 2018-2022",
+        f"{label}: calibration, {period}",
         loc="left",
         color=INK,
         fontsize=10,

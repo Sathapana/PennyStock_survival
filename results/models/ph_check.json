@@ -1,0 +1,45 @@
+{
+  "commit": "7b2c10aae28c169cb701a571cb62142ab3f66285",
+  "alpha": 0.002272727272727273,
+  "events": {
+    "E1": {
+      "violated": true,
+      "stratify_sigma": true,
+      "rejecting_terms": [
+        "bb_width_20_2",
+        "breakout_20",
+        "breakout_55",
+        "clv",
+        "dist_ma200",
+        "drawdown_20",
+        "jump_count_60",
+        "log_rvol",
+        "market_regime",
+        "ret_1_z",
+        "ret_20_z",
+        "ret_5_z",
+        "sigma"
+      ]
+    },
+    "E2": {
+      "violated": true,
+      "stratify_sigma": true,
+      "rejecting_terms": [
+        "adx_14",
+        "bb_width_20_2",
+        "breakout_20",
+        "clv",
+        "dist_ma200",
+        "gap",
+        "jump_count_60",
+        "log_dollar_volume",
+        "log_rvol",
+        "market_regime",
+        "mfi_14",
+        "ret_1_z",
+        "ret_20_z",
+        "ret_5_z"
+      ]
+    }
+  }
+}

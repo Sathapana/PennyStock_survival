@@ -295,6 +295,29 @@ The original framing's rule "halve the position if S(5) < 40%" would almost neve
 - **Metrics:** mean return per trade, expected shortfall at 5% (CVaR, the mean of the worst 5% of trades), share of trades losing ≥ 30%, max drawdown of the daily book, all with block-bootstrap CIs.
 - **Pre-registered comparison:** R3 vs R1. The overlay "works" if CVaR improves with the CI excluding 0 and the mean return is not lower.
 
+### 8.1 Phase 8 protocol (written 2026-10-23, committed before the overlay is computed)
+
+Implementation: `src/penny_hazard/overlay.py`, run once (`python -m penny_hazard.overlay`, clean tree) on **validation**. Points that §8 left open are fixed here; each is marked *(fixed now)*.
+
+- **Trades.** One hypothetical trade per validation landmark of the Phase 6 evaluation (window inside 2023–2024, dated from the 21st trading day of 2023). Entry at the **open of bar t+1**, exit at the **close of bar t+20** of the same series — or at the last close if the series ends earlier (counted and reported) *(fixed now)*. Split-adjusted prices. Net return = exit / entry − 1 − cost, with the cost **subtracted** per trade as in the sibling project; 3% round trip, 1% and 5% as sensitivities.
+- **Model inputs** (fitted on all development landmarks, exactly as in the Phase 6 validation run): σ̂ = B2's HAR volatility forecast (inverse-volatility weights only use its ratios across stocks); P(E1 by 20) = F(20) of the **Phase 6 selected E1 model** (σ-tercile stratified Cox) *(fixed now)*. R2 uses only its **ranking**, so its calibration-slope failure on validation does not enter.
+- **Weights, per landmark date (the day's cohort)** *(fixed now)*:
+  - R0: weight 1 per trade.
+  - R1: ∝ 1/σ̂, rescaled so that the day's mean weight is 1.
+  - R2: drop the ⌊n/10⌋ landmarks of the day with the highest P(E1 by 20) (the day's **top decile**; no exclusion on a day with fewer than 10 landmarks), weight 1 on the rest.
+  - R3: R1's weights on R2's kept landmarks, rescaled to mean 1 over the kept landmarks.
+  - The decile is **cross-sectional per day**: nothing is fitted, and the rule is immune to the level drift seen in Phases 5–6. This is how §8's "relative thresholds fixed on validation" is read; the same per-day rule carries unchanged to Test A / Test B.
+- **Metrics** (pooled over all validation trades, weighted by the rule's weights): mean net return per trade; **CVaR 5%** = weighted mean of the worst 5% of total weight (fractional at the boundary); share of trades with net return ≤ −30%; **max drawdown of the daily book**.
+- **Daily book** *(fixed now)*: 20 sleeves, each starting with 1/20 of capital. The cohort of landmark date t (calendar index i) belongs to sleeve i mod 20. On that day the sleeve puts its whole value into the cohort with the rule's weights normalized to sum 1, entering at the t+1 opens. Each trade is marked daily at its last close on or before that calendar day; the cohort is closed at the close of calendar day i+20, with the cost deducted then. A trade still holding bars after day i+20 because of missing bars is closed at its last close by that day; these trades are counted. A sleeve without a cohort holds cash. Max drawdown is the largest peak-to-trough fall of the summed value.
+- **Confidence intervals:** calendar-month blocks of the landmark date, 1,000 replicates, seed 0, **paired** across rules (the same resample for all of them). Max-drawdown CIs resample calendar months of daily book returns, concatenated in drawn order.
+- **Decision (§8, pre-registered).** The overlay **works** if and only if:
+  - CVaR(R3) − CVaR(R1) > 0 with its 95% CI entirely above 0; **and**
+  - mean(R3) − mean(R1) ≥ 0, taking "not lower" as the **point estimate** *(fixed now)*, with its CI reported.
+
+  Because the cost is subtracted equally from every trade, both differences are the same at every cost level. The cost sensitivity moves only the levels and the ≤ −30% share.
+- **Descriptive sensitivities (no decision).** R2 / R3 with the exclusion score taken from (a) **B2 recalibrated**'s P(E1 by 20), to separate exclusion by the feature model from exclusion by the volatility baseline; and (b) the **Phase 6 selected E2 model**'s P(E2 by 20) (discrete-time hazard), since E2, a 30% drop, is closest to the "losing ≥ 30%" metric. Costs 1% and 5%.
+- **Logging.** Each rule × exclusion source at 3% cost is one trial in `trials_log.csv` (phase 8; Brier columns empty; metrics in JSON). Outputs go to `results/overlay/`. As a reproduction check, the run recomputes the validation Brier at 20 of the refitted models (B2 recalibrated, the E1 Cox and the E2 discrete-time hazard) and prints how far it is from the Phase 6 numbers.
+
 ---
 
 ## 9. Bias checklist (verify at every phase)

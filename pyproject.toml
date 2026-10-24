@@ -39,3 +39,7 @@ dev = [
 [tool.ruff.lint]
 # Files on the Windows drive look executable from the Linux shell; ruff skips EXE checks on Windows anyway.
 extend-ignore = ["EXE002"]
+
+[tool.pytest.ini_options]
+# xgb/ is its own uv project (APPROACHES.md section 9) with its own tests
+testpaths = ["tests"]

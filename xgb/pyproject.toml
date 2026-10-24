@@ -1,0 +1,29 @@
+[project]
+name = "penny-xgb"
+version = "0.1.0"
+description = "Extension of PennyStock_survival: discrete-time crash hazard with gradient-boosted trees on GPU (XGBoost)"
+readme = "README.md"
+authors = [
+    { name = "SathapanaC", email = "thesesathapana@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.5.4",
+    "pandas>=2.3.3,<3",
+    "penny-hazard",
+    "pyarrow>=26.0.0",
+    "xgboost>=3.4.1",
+]
+
+[build-system]
+requires = ["uv_build>=0.11.8,<0.12.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+penny-hazard = { path = "..", editable = true }  # the enclosing PennyStock_survival repository
+
+[dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+    "ruff>=0.17.2",
+]

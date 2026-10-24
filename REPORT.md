@@ -161,6 +161,10 @@ Figures: `results/overlay/overlay_book.png` (validation), `results/test_a/overla
 
 - **Test B (forward, the clean test).** Landmarks from 2026-10-22 to 2027-04-30 on new SIP data, downloaded and cleaned with the ported pipeline into its own folder. Evaluated **once on or after 2027-05-31**, with the same fitted models and rules (`PROJECT.md` §7.4). `python -m penny_hazard.holdout test-b` currently refuses to run until the forward-data step is implemented.
 - **Phase 7** (random survival forest, DeepSurv, WTTE-RNN). Protocol `APPROACHES.md` and code are committed. It is deferred to a Google Colab notebook because the random survival forest is too slow locally. It is comparison-only and cannot change the H1 selection.
+- **Extension, done through Test A: GPU discrete-time XGBoost** (`APPROACHES.md` §9, `xgb/README.md`). Added after Test A had been seen, so its results are **descriptive** until Test B.
+  - On validation and on Test A, shallow boosted trees on the same 22 features pass §7.3 vs B2 **and** beat the selected level-2 model for both events. For E1, the slope is 0.82–0.88, inside the band the stratified Cox missed.
+  - This suggests the E1 result above is partly a limit of model form. E1 nonetheless stays nearly unpredictable: Brier skill vs the base rate is 3.5–4.3%.
+  - Its Test B overlay comparison is an open TODO, to be pre-registered before the forward data is downloaded.
 - **Extension:** point-in-time fundamentals and filing events from SEC EDGAR (`PROJECT.md` §10), under a separate pre-registration.
 
 ---

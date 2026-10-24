@@ -34,7 +34,7 @@ IPCW Brier at 20, differences with 95% month-block CIs, calibration slope:
 
 The selected level-2 models are the E1 stratified Cox and the E2 discrete-time hazard. On validation they score 0.07490 (slope 0.75) and 0.18221 (slope 0.97). The reference models reproduce the main project's numbers exactly: maximum |Δ Brier| vs Phase 6 = 7e-14.
 
-**Reading.** On validation, this is the only model that passes the §7.3 rule against B2 **and** beats level 2 for **both** events. For E1, the primary event, its slope (0.88) is inside the band where the Phase 6 Cox failed (0.75), and it doubles the gain over B2. For E2, the gain over B2 is 4.6% of the Brier score, against 2.1% for level 2. The development slope for E2 (0.69) did not carry over to validation (0.98).
+**Reading.** On validation, this is the only model that passes the §7.3 rule against B2 **and** beats level 2 for **both** events. For E1, the primary event, its slope (0.88) is inside the band where the Phase 6 Cox failed (0.75), and it nearly doubles the gain over B2 (1.8x). For E2, the gain over B2 is 4.6% of the Brier score, against 2.1% for level 2. The development slope for E2 (0.69) did not carry over to validation (0.98).
 
 **What drives it.** SHAP contributions (`results/shap_importance.csv`) show that E1 is driven by σ, the bar k, distance to the 200-day average, the 10/60-day volatility ratio and the market regime. E2 is driven by k, σ, distance to the 200-day average, Bollinger width, recent extreme moves and breakouts.
 

@@ -10,6 +10,7 @@ predict(frame) -> F(k), k = 1..horizon, rows in input order, non-decreasing in k
 
 import numpy as np
 import pandas as pd
+
 from penny_hazard.features import FEATURES
 from penny_hazard.models import person_period
 

@@ -5,12 +5,12 @@ import json
 import numpy as np
 import pandas as pd
 import pytest
+from penny_xgb import data
+from penny_xgb.model import FIXED, GRID, INPUTS, DiscreteTimeXGB, person_period_matrix
+
 from penny_hazard.evaluate import brier_ipcw, censoring_km
 from penny_hazard.features import FEATURES
 from penny_hazard.models import DiscreteHazard, person_period
-
-from penny_xgb import data
-from penny_xgb.model import FIXED, GRID, INPUTS, DiscreteTimeXGB, person_period_matrix
 
 H = 20
 

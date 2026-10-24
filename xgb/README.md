@@ -72,6 +72,7 @@ A step refuses to run again once its output exists.
 
 ```python
 from penny_xgb.run import load_models
-models = load_models()            # {(event, model name): fitted model}
-F = models[("E2", "X1_xgb_dth")].predict(frame)   # frame: landmarks with the 22 features
+
+models = load_models()  # {(event, model name): fitted model}
+F = models[("E2", "X1_xgb_dth")].predict(frame)  # frame: landmarks with the 22 features
 ```

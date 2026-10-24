@@ -15,10 +15,13 @@ import subprocess
 from pathlib import Path
 
 import pandas as pd
+
 import penny_hazard
 
 ROOT = Path(__file__).parents[2]
-MAIN = Path(penny_hazard.__file__).parents[2]  # the enclosing PennyStock_survival checkout
+MAIN = Path(penny_hazard.__file__).parents[
+    2
+]  # the enclosing PennyStock_survival checkout
 RESULTS = ROOT / "results"
 TRIALS_LOG = ROOT / "trials_log.csv"
 

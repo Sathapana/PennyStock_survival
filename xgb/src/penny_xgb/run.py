@@ -296,6 +296,7 @@ def run_develop(device: str) -> None:
 
 def run_validate(device: str) -> None:
     import joblib
+
     from penny_hazard import phase7
     from penny_hazard.walkforward import EVENTS, walk_forward
 
@@ -370,6 +371,7 @@ def load_models(directory: Path | None = None) -> dict:
     a 3-seed ensemble of reloaded boosters, the references from joblib."""
     import joblib
     import xgboost as xgb
+
     from penny_hazard.flex import SeedEnsemble
 
     directory = directory or models_dir()

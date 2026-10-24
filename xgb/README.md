@@ -92,8 +92,20 @@ uv run python -m penny_xgb.run probe --device cuda
 | `tune` | Development only (tune-train / tune-test) | `results/tuning.csv`, `chosen.json` (configuration and round count per event), `shap_importance.csv` |
 | `develop` | Development walk-forward 2018–2022 | `results/develop_summary.csv` |
 | `validate` | Validation, **once** (upload `val_*` only now) | `results/validation_summary.csv`; **all final models saved** (below) |
+| `export-test-a` | Nothing (writes data). **Local only**, because it needs the main project's data. | `test_a_E1/E2.parquet` in the bundle folder, recorded in `bundle_test_a.json`; `results/test_a_inputs.json` |
+| `test-a` | Test A 2025-02-03 → 2026-09-23, **once, descriptive only** (§9.5) | `results/test_a_summary.csv`, `test_a_outputs.json`; predictions in the models folder |
 
 A step refuses to run again once its output exists.
+
+**Test A reuses the saved models.** It does not refit: per `PROJECT.md` §7.4, the same development fits serve the tests, so `test-a` loads the validate-step models (checksums verified) and evaluates them as fitted.
+- **Rows:** Test A uses the main project's own split (`holdout.test_split`), so the rows are those of the main Test A run, and B2 and level 2 must reproduce its numbers exactly. The step prints the gap.
+- **Device:** with `--device cuda` the boosters run on the GPU if one is present, otherwise on the CPU. On the CPU the difference is float noise below 1e-5.
+- **Local run:**
+
+  ```bash
+  uv run python -m penny_xgb.run export-test-a
+  uv run python -m penny_xgb.run test-a --device cpu
+  ```
 
 ## Saved models (reuse)
 
@@ -107,7 +119,9 @@ A step refuses to run again once its output exists.
 ```python
 from penny_xgb.run import load_models
 
-models = load_models()  # {(event, model name): fitted model}; device="cpu" forces the CPU
+models = (
+    load_models()
+)  # {(event, model name): fitted model}; device="cpu" forces the CPU
 F = models[("E2", "X1_xgb_dth")].predict(frame)  # frame: landmarks with the 22 features
 ```
 

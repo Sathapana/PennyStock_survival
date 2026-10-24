@@ -11,7 +11,15 @@
             (boosters in XGBoost's own format, references with joblib), predictions and a
             manifest -> results/validation_summary.csv, $PENNY_XGB_MODELS (default models/)
 
-Usage: uv run python -m penny_xgb.run {probe, tune, develop, validate} [--device cuda]
+  export-test-a  local only (needs the main project's data): Test A landmark frames
+            with the main project's own split (PROJECT.md 7.4) -> bundle test_a_E1/E2,
+            recorded in bundle_test_a.json; results/test_a_inputs.json
+  test-a    descriptive only (APPROACHES.md 9.5), once: the SAVED validate-step models (all
+            fitted on development; the same fits serve the tests, PROJECT.md 7.4) are
+            evaluated on Test A next to B2 and level 2 -> results/test_a_summary.csv
+
+Usage: uv run python -m penny_xgb.run
+         {probe, tune, develop, validate, export-test-a, test-a} [--device cuda|cpu]
   (clean trees in this repository and in the PennyStock_survival checkout)
 """
 
@@ -363,6 +371,126 @@ def run_validate(device: str) -> None:
     print(summary[COLUMNS].round(5).to_string(index=False))
 
 
+# --------------------------------------------------------------------------- Test A
+
+
+TEST_A_RECORD = "bundle_test_a.json"
+REFERENCES = ("B2_recal", "L2_cox_strat", "L2_dth")
+
+
+class Prefitted:
+    """A fitted model inside walk_forward: fit is a no-op, so saved models are evaluated
+    exactly as fitted (walk_forward still computes G from the training rows)."""
+
+    def __init__(self, model):
+        self.model, self.name = model, model.name
+
+    def fit(self, train, g=None):
+        return self
+
+    def predict(self, frame):
+        return self.model.predict(frame)
+
+
+def run_export_test_a(device: str) -> None:
+    from penny_hazard import events as ev
+    from penny_hazard.holdout import test_split
+    from penny_hazard.walkforward import build_frames
+    from penny_xgb.data import bundle_dir
+
+    commits = provenance()
+    directory = bundle_dir()
+    if (directory / TEST_A_RECORD).exists():
+        raise SystemExit(
+            f"{TEST_A_RECORD} exists in {directory}: Test A already exported"
+        )
+    config = ev.load_config()
+    frames = build_frames(config, ("development", "test_a"), with_features=True)
+    record = {
+        **commits,
+        "definition": "PROJECT.md section 7.4 (holdout.test_split)",
+        "files": {},
+    }
+    for label, frame in frames.items():
+        [(_, _, test)] = test_split(frame, config, "test_a")
+        part = frame[test].reset_index(drop=True)
+        path = directory / f"test_a_{label}.parquet"
+        part.to_parquet(path, index=False)
+        record["files"][path.name] = {
+            "sha256": sha256(path),
+            "rows": len(part),
+            "first_date": str(part["date"].min().date()),
+            "last_date": str(part["date"].max().date()),
+        }
+    write_json(directory / TEST_A_RECORD, record)
+    write_json(RESULTS / "test_a_inputs.json", record)
+    print(json.dumps(record, indent=2))
+
+
+def run_test_a(device: str) -> None:
+    from penny_hazard.walkforward import EVENTS, walk_forward
+
+    guard(RESULTS / "test_a_summary.csv")
+    h, commits = horizon(), provenance()
+    # "cuda" means: the training device if a GPU is present, else the CPU (float noise
+    # only, at most CROSS_DEVICE_TOLERANCE); "cpu" forces the CPU
+    models = load_models(device="cpu" if device == "cpu" else None)
+    used = models[("E1", NAME)].members[0].params["device"]
+    manifest = json.loads((models_dir() / "manifest.json").read_text(encoding="utf-8"))
+    out = models_dir()
+    summaries, saved = [], {}
+    for label in EVENTS:
+        dev = load_bundle(f"dev_{label}").drop(columns="tune")
+        test = load_bundle(f"test_a_{label}", record_file=TEST_A_RECORD)
+        frame = pd.concat([dev, test], ignore_index=True)
+        train = (frame["period"] == "development").to_numpy()
+        held = np.r_[np.zeros(len(dev), dtype=bool), np.ones(len(test), dtype=bool)]
+        fitted = [Prefitted(models[(label, name)]) for name in (*REFERENCES, NAME)]
+        run = walk_forward(frame, fitted, h, splits=[("test_a", train, held)])
+        path = out / f"test_a_pred_{label}.npz"
+        np.savez_compressed(path, **run["pred"])
+        saved[path.name] = sha256(path)
+        path = out / f"test_a_keys_{label}.parquet"
+        keys = frame.loc[held, ["series", "date"]].reset_index(drop=True)
+        keys.to_parquet(path, index=False)
+        saved[path.name] = sha256(path)
+        summaries.append(summarize(run, h, label))
+        print(label, "done", flush=True)
+    summary = pd.concat(summaries, ignore_index=True)
+    summary.to_csv(RESULTS / "test_a_summary.csv", index=False)
+    models_commit = manifest["extension_commit"]
+    write_json(
+        RESULTS / "test_a_outputs.json",
+        {**commits, "models_commit": models_commit, "files": saved},
+    )
+    setting = {
+        "descriptive": True,
+        "models": "saved validate-step fits (all development)",
+        "models_commit": models_commit,
+        **commits,
+        **device_info(used),
+    }
+    log(trials_for(summary, "test_a_2025_2026", setting), commits)
+    reproduce_main_test_a(summary)
+    print(summary[COLUMNS].round(5).to_string(index=False))
+
+
+def reproduce_main_test_a(summary: pd.DataFrame) -> None:
+    """B2 and level 2 must equal the main project's Test A run (same fits, same rows)."""
+    from penny_xgb.data import MAIN
+
+    main = pd.read_csv(MAIN / "results" / "test_a" / "survival_summary.csv")
+    merged = summary.merge(
+        main[["event", "model", "brier_20"]],
+        on=["event", "model"],
+        suffixes=("", "_main"),
+    )
+    gap = (merged["brier_20"] - merged["brier_20_main"]).abs().max()
+    print(
+        f"reference models vs main Test A: {len(merged)} rows, max |Brier difference| = {gap:.2e}"
+    )
+
+
 # --------------------------------------------------------------------------- reuse
 
 
@@ -428,7 +556,10 @@ def load_models(directory: Path | None = None, device: str | None = None) -> dic
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("step", choices=["probe", "tune", "develop", "validate"])
+    parser.add_argument(
+        "step",
+        choices=["probe", "tune", "develop", "validate", "export-test-a", "test-a"],
+    )
     parser.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
     args = parser.parse_args()
     {
@@ -436,6 +567,8 @@ def main() -> None:
         "tune": run_tune,
         "develop": run_develop,
         "validate": run_validate,
+        "export-test-a": run_export_test_a,
+        "test-a": run_test_a,
     }[args.step](args.device)
 
 

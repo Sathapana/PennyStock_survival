@@ -41,9 +41,13 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def load_bundle(name: str, directory: Path | None = None) -> pd.DataFrame:
+def load_bundle(
+    name: str, directory: Path | None = None, record_file: str = "bundle.json"
+) -> pd.DataFrame:
+    """A bundle file verified against its SHA-256 in `record_file` (Test A files are
+    recorded in bundle_test_a.json, so the Phase 7 bundle.json is never rewritten)."""
     directory = directory or bundle_dir()
-    record = json.loads((directory / "bundle.json").read_text(encoding="utf-8"))
+    record = json.loads((directory / record_file).read_text(encoding="utf-8"))
     path = directory / f"{name}.parquet"
     if sha256(path) != record["files"][path.name]["sha256"]:
         raise ValueError(f"{path.name}: checksum mismatch")

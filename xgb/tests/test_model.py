@@ -138,6 +138,41 @@ def test_saved_models_reload(tmp_path, monkeypatch):
         run.load_models(tmp_path)
 
 
+def test_prefitted_models_evaluate_as_fitted():
+    from penny_xgb import run
+
+    from penny_hazard.walkforward import walk_forward
+
+    frame = landmarks(6000, 10, linear)
+    days = pd.to_timedelta(np.arange(6000) % 300, unit="D")
+    frame["date"] = pd.Timestamp("2020-01-02") + days
+    frame["month"] = frame["date"].dt.to_period("M").astype(str)
+    train = np.arange(6000) < 4000
+    splits = [("held", train, ~train)]
+    fresh = walk_forward(
+        frame, [DiscreteTimeXGB(H, rounds=30), DiscreteHazard(H)], H, splits=splits
+    )
+    fitted = [
+        DiscreteTimeXGB(H, rounds=30).fit(frame[train]),
+        DiscreteHazard(H).fit(frame[train]),
+    ]
+    reused = walk_forward(frame, [run.Prefitted(m) for m in fitted], H, splits=splits)
+    for name in fresh["brier"]:
+        np.testing.assert_array_equal(reused["brier"][name], fresh["brier"][name])
+
+
+def test_bundle_record_file(tmp_path):
+    frame = landmarks(50, 11, linear)
+    path = tmp_path / "test_a_E1.parquet"
+    frame.to_parquet(path, index=False)
+    record = {"files": {path.name: {"sha256": data.sha256(path)}}}
+    (tmp_path / "bundle_test_a.json").write_text(json.dumps(record), encoding="utf-8")
+    loaded = data.load_bundle("test_a_E1", tmp_path, record_file="bundle_test_a.json")
+    pd.testing.assert_frame_equal(loaded, frame)
+    with pytest.raises(FileNotFoundError):
+        data.load_bundle("test_a_E1", tmp_path)  # not in the Phase 7 bundle.json
+
+
 def test_bundle_checksum(tmp_path):
     frame = landmarks(100, 9, linear)
     path = tmp_path / "dev_E1.parquet"

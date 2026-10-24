@@ -54,6 +54,72 @@ On validation: For E1, the primary event, its slope (0.88) is inside the band wh
 
 **Saved models:** 3 boosters per event, the reference models, the validation predictions and their keys, in `MyDrive/penny_xgb_models/`. The manifest is in `results/models_manifest.json`. The reload check passed: the difference on the GPU is 0.0, and on the CPU at most 1.4e-6 of float noise.
 
+## Conclusion and perspective
+
+> Everything below rests on validation and Test A, which are **descriptive** for this model (§9.5). It was added after those periods had been seen, so the conclusions are hypotheses that **Test B** (evaluated on or after 2027-05-31) can confirm or reject.
+
+### What this experiment tells us
+
+**1. The features carry signal that the additive level-2 models leave unused.** Shallow boosted trees (depth 3) beat the selected level-2 model on **both** events and **both** out-of-sample periods, with every 95% CI below 0. The gain shows up on all three axes:
+
+| | E1 validation | E1 Test A | E2 validation | E2 Test A |
+|---|---|---|---|---|
+| Brier at 20: XGBoost vs level 2 | −0.00076 (−1.0%) | −0.00051 (−0.8%) | −0.00459 (−2.5%) | −0.00679 (−3.3%) |
+| Uno's C: XGBoost / level 2 / B2 | 0.671 / 0.648 / 0.627 | 0.682 / 0.655 / 0.638 | 0.679 / 0.663 / 0.648 | 0.689 / 0.671 / 0.662 |
+| Calibration slope: XGBoost / level 2 | 0.88 / 0.75 | 0.82 / 0.64 | 0.98 / 0.97 | 0.94 / 1.09 |
+
+- **Ranking:** about +0.02 in C over level 2, and +0.03–0.04 over B2.
+- **Probability quality:** the Brier score improves.
+- **Calibration:** for E1, the slope moves into the [0.8, 1.2] band, where the stratified Cox fails.
+- **Interaction depth:** depth-6 trees did worse, so the gain comes from **low-order interactions and non-linearities**, not from deep feature combinations. Examples: σ together with the volatility ratio, distance to the 200-day average, recent extreme moves.
+
+**2. Volatility still does most of the work, and E1 is barely predictable at all.** The table splits the Brier improvement over the constant Kaplan-Meier forecast (B0) into layers: B0 → B2 (volatility forecast) → selected level 2 → XGBoost.
+
+| | Brier skill of XGBoost vs B0 | Share from B2 | Share from level 2 | Share from XGBoost |
+|---|---|---|---|---|
+| E1 validation | 3.5% | 39% | 32% | 28% |
+| E1 Test A | 4.3% | 56% | 24% | 19% |
+| E2 validation | 13.3% | 69% | 14% | 17% |
+| E2 Test A | 21.4% | 76% | 12% | 12% |
+
+- **E2 (a 30% crash):** genuinely predictable. Most of the skill is volatility; the features add about a quarter, and boosting roughly doubles the features' contribution.
+- **E1 (volatility-scaled crash):** the best model improves on the constant base rate by only **3.5–4.3%**. Once the threshold is scaled by σ, little is left to predict, and the features earn a large share of a very small total.
+
+**3. This refines the main project's E1 conclusion.** The main report states "H0 stands for E1": no interpretable model beat B2 with a calibrated forecast. Here a flexible model does, descriptively, on two periods. A plausible reading is that the main E1 failure is partly about **model form** (the proportional-hazards Cox, additive splines) and not only a lack of signal. The absolute gain is tiny either way, so the practical conclusion for E1 is unchanged: it is almost unpredictable beyond its base rate.
+
+**4. Level drift remains, though it is smaller.** The E2 event rate keeps rising: 24% in development, 28% in validation, 37% on Test A. Models fitted on 2016–2022 under-predict it. On Test A, XGBoost predicts 33.2% on average against 36.8% observed, closer than B2 (30.1%) and level 2 (31.9%), but still short. Flexible models do not remove the need to address drift.
+
+### Is the improvement worth the training?
+
+**Training cost: negligible.**
+- Tuning all 8 configurations took about 2.5 minutes on a T4 (16–25 s per fit). Develop and validate take minutes. Scoring Test A took 52 s on a laptop CPU.
+- The boosters are 0.2–0.9 MB each, and prediction runs at about 0.2 s per 20,000 landmarks.
+- For comparison, a single random-survival-forest fit at the protocol settings was estimated at 1–4 hours (Phase 7 probe).
+
+**The real costs lie elsewhere:**
+- **Interpretability:** no coefficients or hazard ratios. Explanations need SHAP, which is descriptive and shares credit between correlated features.
+- **More moving parts:** an extra dependency, a GPU for comfortable tuning, and tiny GPU-vs-CPU differences (≤ 1.4e-6, harmless).
+- **Evidential cost:** the model was added after the results were seen. It adds comparisons, and none of its gains can be claimed before Test B.
+
+**Benefit, per use:**
+
+| Use | Verdict |
+|---|---|
+| **E2 probabilities** for risk control | **Worth it.** The gain over level 2 is 2.5–3.3% of the Brier score and 2–6 standard errors of what Test B resolves, replicated on two periods, with better calibration and ranking, at almost no cost. It is the best available E2 model. |
+| **E1 probabilities** | **Marginal.** The Brier gain over level 2 (0.0005–0.0008) is about one Test B standard error (≈ 0.0007), so Test B probably cannot tell it from level 2. Its value is the **calibrated slope**. It is cheap enough to carry along, but not a reason to prefer E1 forecasting. |
+| **Money** | **Unproven.** Every overlay book lost money (main project, Phase 8 and Test A). The models locate where tail losses concentrate; they do not make the universe profitable. Whether XGBoost's sharper E2 ranking improves the overlay's tail-risk reduction beyond the level-2 exclusion (CVaR +3.0 pt vs R1 on Test A) is **untested**. |
+
+**Bottom line:** for the fixed-size crash (E2), the improvement is clearly worth the small training cost, provided Test B confirms it. For E1 the model is a better-calibrated drop-in with little practical gain.
+
+### Perspectives
+
+1. **Pre-register the Test B comparisons now**, before any Test B data exists (the §9.5 survival comparisons are already fixed). Worth adding: an overlay comparison, R3 with the XGBoost E2 exclusion vs R3 with the level-2 E2 exclusion vs R1. That tests whether better forecasts buy more tail-risk reduction.
+2. **Level drift.** Pre-register a level-update rule for future periods. For example, refit only the intercept, or a logistic recalibration, on the most recent 12 months before each test window. Report it next to the frozen development fits, never instead of them.
+3. **Refit policy.** All fits stop at 2022. A rolling refit (development + validation) is a natural sensitivity for Test B, labelled as such; the frozen fits stay the confirmatory ones (§7.4).
+4. **Glass-box alternative.** Since depth-3 trees win, an **explainable boosting machine** (a GA2M: additive shape functions plus a few pairwise interactions) may capture most of the gain while giving plots in place of SHAP. If it matches XGBoost, it would restore the interpretability that level 2 offered.
+5. **Features.** SHAP points to distance to the 200-day average, Bollinger width and recent extreme moves beyond volatility. The planned SEC EDGAR extension (dilution, delisting notices, cash runway; `PROJECT.md` §10) is the obvious next source of signal for E2.
+6. **Phase 7.** The random survival forest (ExtraSurvivalTrees probe pending) would show whether a log-rank forest on a subsample matches boosting on all the data. Given the cost difference, boosting is the stronger candidate for this question.
+
 ## How it relates to the main project
 
 | | |
@@ -68,7 +134,7 @@ On validation: For E1, the primary event, its slope (0.88) is inside the band wh
 |---|---|
 | `src/penny_xgb/model.py` | `DiscreteTimeXGB`: person-period rows, 22 features + k, `binary:logistic`; `predict` returns F(k), k = 1..20 |
 | `src/penny_xgb/data.py` | Bundle loading with checksums, provenance (both commits) |
-| `src/penny_xgb/run.py` | `probe` → `tune` → `develop` → `validate` (each once); `load_models()` to reuse saved models |
+| `src/penny_xgb/run.py` | `probe` → `tune` → `develop` → `validate` → `export-test-a` → `test-a` (each once); `load_models()` to reuse saved models |
 | `tests/test_model.py` | Synthetic tests (CPU) |
 | `notebooks/xgb_colab.ipynb` | Colab GPU notebook driving the steps (draft, not executed) |
 
@@ -131,10 +197,10 @@ A step refuses to run again once its output exists.
 ```python
 from penny_xgb.run import load_models
 
-models = (
-    load_models()
-)  # {(event, model name): fitted model}; device="cpu" forces the CPU
-F = models[("E2", "X1_xgb_dth")].predict(frame)  # frame: landmarks with the 22 features
+# {(event, model name): fitted model}; load_models(device="cpu") forces the CPU
+models = load_models()
+# frame: landmarks with the 22 features -> F(k), k = 1..20
+F = models[("E2", "X1_xgb_dth")].predict(frame)
 ```
 
 XGBoost's model file does not keep the device. `load_models()` puts the boosters back on their training device (GPU) when one is present, where predictions equal the saved ones **exactly**. On a CPU the predictions differ only by float summation noise, at most 1.4e-6 observed (`CROSS_DEVICE_TOLERANCE` = 1e-5).

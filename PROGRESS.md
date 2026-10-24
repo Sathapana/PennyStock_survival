@@ -173,3 +173,9 @@ Each phase has an exit criterion. Do not start a phase before the previous one's
 
 ### 2026-10-24
 - Phase 9: owner decisions recorded before Test A (no refit; secondary E2 overlay comparison), protocol §7.4 pushed (`02f3737`). Test A code committed (`ccc55ec`), Test A run once (trials 45–68): E1 no, E2 yes (replicated); overlay primary no, secondary yes. `REPORT.md` written (interim). Next: Test B (≥ 2027-05-31).
+- Phase 7 notebook branch `phase7-rsf-notebook`: Colab RSF notebook. The step 0 probe on a 2-core GPU runtime put one protocol fit at 0.8–4.3 h; ExtraSurvivalTrees option and probe added (`833d667`), **not yet run** on a CPU runtime.
+- **Extension §9, GPU discrete-time XGBoost (`xgb/`, merged into `main`):** protocol pre-registered (`3527d7b`).
+  - Probe, tune, develop and validate ran on a Colab T4 at `b53ac63`; Test A ran locally with the saved models (trials 1–14 in `xgb/trials_log.csv`).
+  - **Descriptive results:** on validation and on Test A, the only model that passes §7.3 vs B2 **and** beats level 2 for **both** events. E1 Test A: −0.00117 vs B2, −0.00051 vs Cox, slope 0.82. E2 Test A: −0.01325 vs B2, −0.00679 vs level 2, slope 0.94.
+  - Test B is its confirmatory test. Models are saved in `xgb/models/` (git-ignored) and on Drive.
+  - **TODO (before any Test B data):** pre-register the Test B overlay comparison (`xgb/README.md`, Conclusion and perspective).

@@ -1,6 +1,6 @@
 # `xgb/` — GPU discrete-time XGBoost (extension)
 
-An extension of [`PennyStock_survival`](https://github.com/Sathapana/PennyStock_survival), kept as its own uv project in the `xgb/` folder of the branch **`PennyStock_survival_xgb`**: the crash hazard of US penny stocks as a **discrete-time hazard fitted with gradient-boosted trees** (XGBoost, `hist` method on a GPU). It answers one question:
+An extension of [`PennyStock_survival`](https://github.com/Sathapana/PennyStock_survival), kept as its own uv project in the `xgb/` folder (developed on the branch `PennyStock_survival_xgb`, merged into `main` on 2026-10-24): the crash hazard of US penny stocks as a **discrete-time hazard fitted with gradient-boosted trees** (XGBoost, `hist` method on a GPU). It answers one question:
 
 > Does a flexible, interaction-capable discrete-time hazard, fitted on **all** development landmarks, add to the level-2 discrete-time hazard (splines, no interactions)?
 
@@ -113,7 +113,7 @@ On validation: For E1, the primary event, its slope (0.88) is inside the band wh
 
 ### Perspectives
 
-1. **Pre-register the Test B comparisons now**, before any Test B data exists (the §9.5 survival comparisons are already fixed). Worth adding: an overlay comparison, R3 with the XGBoost E2 exclusion vs R3 with the level-2 E2 exclusion vs R1. That tests whether better forecasts buy more tail-risk reduction.
+1. **TODO: pre-register a Test B overlay comparison** before any Test B data exists (the §9.5 survival comparisons are already fixed). The comparison: R3 with the XGBoost E2 exclusion vs R3 with the level-2 E2 exclusion vs R1, under the §8.1 rules. It tests whether better forecasts buy more tail-risk reduction. Status: **open**, not pre-registered yet. Only valid while Test B is unseen, so it must be committed before the forward data is downloaded.
 2. **Level drift.** Pre-register a level-update rule for future periods. For example, refit only the intercept, or a logistic recalibration, on the most recent 12 months before each test window. Report it next to the frozen development fits, never instead of them.
 3. **Refit policy.** All fits stop at 2022. A rolling refit (development + validation) is a natural sensitivity for Test B, labelled as such; the frozen fits stay the confirmatory ones (§7.4).
 4. **Glass-box alternative.** Since depth-3 trees win, an **explainable boosting machine** (a GA2M: additive shape functions plus a few pairwise interactions) may capture most of the gain while giving plots in place of SHAP. If it matches XGBoost, it would restore the interpretability that level 2 offered.
@@ -143,18 +143,17 @@ On validation: For E1, the primary event, its slope (0.88) is inside the band wh
 **Local (tests on CPU):**
 
 ```bash
-git switch PennyStock_survival_xgb
 cd xgb
 uv sync
 uv run pytest
 ```
 
-**Colab (GPU runtime, T4 or better): use the notebook `xgb/notebooks/xgb_colab.ipynb`.** It clones the branch at a pinned commit, installs the locked versions, runs each step through `penny_xgb.run` with step switches, keeps the results and the trial log on Drive (so the run-once guards survive a runtime reset), saves the models and checks that they reload. The same steps from a shell, without the notebook:
+**Colab (GPU runtime, T4 or better): use the notebook `xgb/notebooks/xgb_colab.ipynb`.** It clones the repository at a pinned commit, installs the locked versions, runs each step through `penny_xgb.run` with step switches, keeps the results and the trial log on Drive (so the run-once guards survive a runtime reset), saves the models and checks that they reload. The same steps from a shell, without the notebook:
 
 ```bash
 cd /content
 git clone https://github.com/Sathapana/PennyStock_survival.git
-cd PennyStock_survival && git checkout <commit on branch PennyStock_survival_xgb>
+cd PennyStock_survival && git checkout <commit>
 cd xgb
 pip install -q uv && uv sync
 export PENNY_BUNDLE=/content/drive/MyDrive/penny_hazard_flex       # the uploaded bundle files

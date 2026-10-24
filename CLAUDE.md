@@ -15,7 +15,7 @@ Documents, in reading order:
 - `PROJECT.md`: specification (data, universe, events, features, models, validation, overlay, bias checklist).
 - `PROBLEMATICS.md`: open design questions P1–P7, each settled by an experiment with a decision rule written before it runs.
 - `REPORT.md`: results and conclusions (interim final; Test B pending).
-- `xgb/` (branch `PennyStock_survival_xgb` only): GPU discrete-time XGBoost extension, its own uv project; see `xgb/README.md` and `APPROACHES.md` §9.
+- `xgb/`: GPU discrete-time XGBoost extension (`APPROACHES.md` §9), its own uv project with its own `trials_log.csv`. Done through Test A (descriptive). Results, conclusion and an open TODO (Test B overlay pre-registration) are in `xgb/README.md`. Run its commands from inside `xgb/`.
 - `APPROACHES.md`: Phase 7 methods and protocol (RSF, DeepSurv, WTTE-RNN), written before any Phase 7 fit. Phase deferred: to run later as a Google Colab notebook.
 - `PROVENANCE.md` / `provenance.json`: copied data, sibling commit, SHA-256, row counts.
 - `config/pipeline.yaml`: data/universe settings inherited unchanged from the sibling's `grid.yaml`; read by the ported modules. Never edit.

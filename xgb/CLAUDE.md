@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Extension of `PennyStock_survival`, kept as its own uv project in `xgb/` on the branch `PennyStock_survival_xgb`: discrete-time crash hazard with gradient-boosted trees on GPU (XGBoost). Read `README.md` first. Run every command from inside `xgb/`.
+Extension of `PennyStock_survival`, kept as its own uv project in `xgb/` (merged into `main` on 2026-10-24): discrete-time crash hazard with gradient-boosted trees on GPU (XGBoost). Read `README.md` first. Run every command from inside `xgb/`.
 
 ## Rules
 

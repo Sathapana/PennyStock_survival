@@ -41,5 +41,5 @@ dev = [
 extend-ignore = ["EXE002"]
 
 [tool.pytest.ini_options]
-# xgb/ is its own uv project (branch PennyStock_survival_xgb) with its own tests
+# xgb/ is its own uv project (APPROACHES.md section 9) with its own tests
 testpaths = ["tests"]

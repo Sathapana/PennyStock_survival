@@ -333,6 +333,8 @@ Changes after the binding commit (`bb78f0f`), each dated and made before the ste
 
 - **2026-10-24, §9 location (owner decision, before any fit of the extension; no outcome seen):** the extension does not get its own GitHub repository. It lives on the branch **`PennyStock_survival_xgb`** of this repository, as its own uv project in **`xgb/`**, with its own dependencies, `xgb/trials_log.csv`, `xgb/results/` and tests. `penny_hazard` is the enclosing repository (editable path dependency `..`), so one clone serves Colab. Method, grid, splits and decisions of §9 are unchanged.
 
+- **2026-10-24, §9 merged into `main` (owner decision, after the extension's validate and Test A runs):** the `xgb/` project was merged from the branch `PennyStock_survival_xgb` into `main`. Code, results (trials 1–14 in `xgb/trials_log.csv`) and protocol are unchanged by the merge. **Open TODO:** pre-register the Test B overlay comparison (R3 with the XGBoost E2 exclusion vs R3 with the level-2 E2 exclusion vs R1) before any Test B data exists; see `xgb/README.md`, Conclusion and perspective.
+
 ## References
 
 - Ishwaran, H., Kogalur, U. B., Blackstone, E. H. & Lauer, M. S. (2008). Random survival forests. *Annals of Applied Statistics* 2(3).

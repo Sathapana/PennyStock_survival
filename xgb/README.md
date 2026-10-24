@@ -9,9 +9,9 @@ An extension of [`PennyStock_survival`](https://github.com/Sathapana/PennyStock_
 - **Test B (forward, evaluated on or after 2027-05-31) is this model's confirmatory test**;
 - the extension never changes the main project's H1 selection.
 
-## Results (2026-10-24, Colab Tesla T4, all steps at `b53ac63`; trials 1–12 in `xgb/trials_log.csv`)
+## Results (2026-10-24; probe to validate on Colab Tesla T4 at `b53ac63`, Test A locally on CPU at `9b07a32` with the saved models; trials 1–14 in `xgb/trials_log.csv`)
 
-**Status:** probe, tune, develop and validate are done. **Test B** (evaluated on or after 2027-05-31) is the confirmatory test. Validation is **descriptive**: it is the third look at it, and this model was added after Phase 6, Phase 8 and Test A had been seen (§9).
+**Status:** probe, tune, develop, validate and Test A are done. **Test B** (evaluated on or after 2027-05-31) is the confirmatory test. Validation and Test A are **descriptive**: this model was added after Phase 6, Phase 8 and Test A had been seen (§9).
 
 - **Probe:** 0.06 s per boosting round on 217k landmarks. Upper bound for all steps: about 2.3 h for both events.
 - **Tuning (development, 2021–22 tune-test):** shallow trees win for both events.
@@ -31,10 +31,22 @@ IPCW Brier at 20, differences with 95% month-block CIs, calibration slope:
 | E1 | **Validation 2023–24** | **0.07414** | **−0.00164 [−0.00258, −0.00083]** | **−0.00076 [−0.00112, −0.00038]** | **0.88** | **yes** | **yes** |
 | E2 | Development walk-forward 2018–22 | 0.16938 | −0.00594 [−0.00922, −0.00285] | −0.00591 [−0.00941, −0.00300] | 0.69 | (reported) | (reported) |
 | E2 | **Validation 2023–24** | **0.17762** | **−0.00848 [−0.01061, −0.00657]** | **−0.00459 [−0.00627, −0.00308]** | **0.98** | **yes** | **yes** |
+| E1 | **Test A 2025-02-03 → 2026-09-23** | **0.05981** | **−0.00117 [−0.00163, −0.00065]** | **−0.00051 [−0.00096, −0.00013]** | **0.82** | **yes** | **yes** |
+| E2 | **Test A 2025-02-03 → 2026-09-23** | **0.20155** | **−0.01325 [−0.01707, −0.00923]** | **−0.00679 [−0.00905, −0.00471]** | **0.94** | **yes** | **yes** |
 
-The selected level-2 models are the E1 stratified Cox and the E2 discrete-time hazard. On validation they score 0.07490 (slope 0.75) and 0.18221 (slope 0.97). The reference models reproduce the main project's numbers exactly: maximum |Δ Brier| vs Phase 6 = 7e-14.
+The selected level-2 models are the E1 stratified Cox and the E2 discrete-time hazard.
+- **Validation:** they score 0.07490 (slope 0.75) and 0.18221 (slope 0.97).
+- **Test A:** 0.06033 (slope 0.64) and 0.20835 (slope 1.09).
 
-**Reading.** On validation, this is the only model that passes the §7.3 rule against B2 **and** beats level 2 for **both** events. For E1, the primary event, its slope (0.88) is inside the band where the Phase 6 Cox failed (0.75), and it nearly doubles the gain over B2 (1.8x). For E2, the gain over B2 is 4.6% of the Brier score, against 2.1% for level 2. The development slope for E2 (0.69) did not carry over to validation (0.98).
+The reference models reproduce the main project's numbers exactly: maximum |Δ Brier| vs Phase 6 validation = 7e-14, vs the main Test A run = 1.1e-13.
+
+Test A uses the saved validate-step fits, unchanged (102,248 landmarks per event, the main project's split).
+
+**Reading.** On validation, and again on Test A, this is the only model that passes the §7.3 rule against B2 **and** beats level 2 for **both** events. On Test A:
+- **E1:** the slope (0.82) is just inside the band, where the Phase 6 Cox is at 0.64.
+- **E2:** the gain over B2 is 6.2% of the Brier score, against 3.0% for level 2.
+
+On validation: For E1, the primary event, its slope (0.88) is inside the band where the Phase 6 Cox failed (0.75), and it nearly doubles the gain over B2 (1.8x). For E2, the gain over B2 is 4.6% of the Brier score, against 2.1% for level 2. The development slope for E2 (0.69) did not carry over to validation (0.98).
 
 **What drives it.** SHAP contributions (`results/shap_importance.csv`) show that E1 is driven by σ, the bar k, distance to the 200-day average, the 10/60-day volatility ratio and the market regime. E2 is driven by k, σ, distance to the 200-day average, Bollinger width, recent extreme moves and breakouts.
 

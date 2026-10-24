@@ -1,0 +1,11 @@
+{
+  "extension_commit": "9b07a32deac405a41cbfa1cd2d9bce558bad7246",
+  "main_commit": "9b07a32deac405a41cbfa1cd2d9bce558bad7246",
+  "models_commit": "b53ac63eb85fee2d009ae9b04c1f7dec676c0072",
+  "files": {
+    "test_a_pred_E1.npz": "876cf5915cc3e6158d0d6b57cada63c401d0be5f1fe918e712ef5ca128f97d9f",
+    "test_a_keys_E1.parquet": "c184cd1ba952bf77bfd5ede1251c465a23db790dda68ef2dbac895e026b143ee",
+    "test_a_pred_E2.npz": "5f7e166f511accd729d9dcc9751e7325bda6bd892b481f7cd097b0bfa94ecb53",
+    "test_a_keys_E2.parquet": "c184cd1ba952bf77bfd5ede1251c465a23db790dda68ef2dbac895e026b143ee"
+  }
+}

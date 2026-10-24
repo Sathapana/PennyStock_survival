@@ -1,7 +1,7 @@
 # Report — Crash hazard in US penny stocks: does anything beat a volatility forecast?
 
-> Status: **interim final report**, 2026-10-24. All phases are complete except **Test B** (forward data, evaluated on or after 2027-05-31) and Phase 7 (optional, deferred to a Google Colab notebook).
-> Specification and pre-registered rules: `PROJECT.md` (frozen at tag `spec-frozen`; protocols §6.1, §7.4, §8.1 were each committed before the run they govern). Design decisions: `PROBLEMATICS.md`. Every model trial: `trials_log.csv` (trials 1–68; 13–16 invalid, kept).
+> Status: **interim final report**, 2026-10-24. All phases are complete except **Test B** (forward data, evaluated on or after 2027-05-31) and Phase 7 (optional, deferred to a Google Colab notebook). The **XGBoost extension** (`APPROACHES.md` §9, `xgb/`) is done through Test A. It is descriptive and kept apart from the pre-registered verdicts (§3.4).
+> Specification and pre-registered rules: `PROJECT.md` (frozen at tag `spec-frozen`; protocols §6.1, §7.4, §8.1 were each committed before the run they govern). Design decisions: `PROBLEMATICS.md`. Every model trial: `trials_log.csv` (trials 1–68; 13–16 invalid, kept); for the extension, `xgb/trials_log.csv` (trials 1–14).
 
 ---
 
@@ -20,6 +20,8 @@
 - Inverse-volatility weighting alone gives a reduction of the same size.
 
 Formally, H1 (§1 of `PROJECT.md`) is posed for the primary event and requires validation **and** the forward test. For E1 it is **not supported**: validation already failed the calibration-slope band. For E2 the evidence is positive on two out-of-sample periods, with Test B still to come.
+
+**Beyond the pre-registered models (extension, descriptive).** A gradient-boosted discrete-time hazard (XGBoost, shallow trees, the same 22 features) was added after Test A had been seen. On validation **and** on Test A, it passes the §7.3 rule vs B2 **and** beats the selected level-2 model for **both** events, including E1, where its calibration slope (0.82–0.88) is inside the band. This does not change the verdicts above: the model was chosen after those periods were seen, and only Test B can confirm it. It does suggest that the E1 failure is partly a limit of model form. E1 nonetheless stays nearly unpredictable: the best model improves on the base rate by 3.5–4.3% in Brier skill.
 
 ---
 
@@ -43,6 +45,7 @@ Formally, H1 (§1 of `PROJECT.md`) is posed for the primary event and requires v
   - Level 1: B2 with Student-t steps.
   - **Level 2:** Cox PH and a discrete-time hazard (splines for k and 5 features), both on 22 frozen features. The Cox model is σ-tercile stratified because the Schoenfeld test rejected proportional hazards.
   - Level 2 used the same features for both events, with no per-event selection.
+  - **Extension (§9, added after Test A had been seen; descriptive):** XGBoost on person-period rows (the 22 features + k). Tuned on development (2021–22 inner split), fitted on development only, as a 3-seed ensemble.
 - **Metric and rule (§7.3).** The primary metric is the IPCW Brier score at k = 20. A model adds value if the 95% calendar-month block-bootstrap CI of its paired difference vs B2 lies entirely below 0 **and** its calibration slope lies in [0.8, 1.2].
 - **Selection** happened once, on validation: the lowest Brier per event. E1 → stratified Cox; E2 → discrete-time hazard. All models are used **as fitted on development** (no refit) on validation and Test A (owner decision before Test A, §7.4).
 
@@ -78,8 +81,9 @@ IPCW Brier at k = 20, with the difference vs B2 (recalibrated), its 95% month-bl
 | **Stratified Cox (selected)** | −0.00072 [−0.00156, +0.00018] · 0.89 | −0.00089 [−0.00164, −0.00014] · **0.75** | −0.00065 [−0.00127, **+0.00005**] · **0.64** |
 | Discrete-time hazard | −0.00045 [−0.00168, +0.00080] · 0.92 | −0.00072 [−0.00147, −0.00001] · 0.84 | −0.00072 [−0.00138, +0.00009] · 0.95 |
 | **§7.3 decision** | (not decided here) | **no** (slope) | **no** (CI and slope) |
+| *XGBoost (extension, descriptive)* | *−0.00094 [−0.00170, −0.00022] · 0.91* | *−0.00164 [−0.00258, −0.00083] · 0.88* | *−0.00117 [−0.00163, −0.00065] · 0.82* |
 
-- Uno's C at τ = 20 was 0.672 for B2 on development. On Test A it was B2 0.638, Cox 0.655, discrete-time hazard 0.660.
+- Uno's C at τ = 20 was 0.672 for B2 on development. On Test A it was B2 0.638, Cox 0.655, discrete-time hazard 0.660, XGBoost 0.682.
 - Observed E1 rate: 8.3% on validation, 6.6% on Test A.
 
 **E2 (secondary)**
@@ -91,9 +95,10 @@ IPCW Brier at k = 20, with the difference vs B2 (recalibrated), its 95% month-bl
 | Stratified Cox | +0.00118 [−0.00054, +0.00310] · 0.77 | −0.00318 [−0.00456, −0.00187] · 1.04 | −0.00579 [−0.00846, −0.00342] · 1.14 |
 | **Discrete-time hazard (selected)** | −0.00002 [−0.00169, +0.00191] · 0.75 | **−0.00389 [−0.00548, −0.00252] · 0.97** | **−0.00645 [−0.01011, −0.00292] · 1.09** |
 | **§7.3 decision** | (not decided here) | **yes** | **yes** |
+| *XGBoost (extension, descriptive)* | *−0.00594 [−0.00922, −0.00285] · 0.69* | *−0.00848 [−0.01061, −0.00657] · 0.98* | *−0.01325 [−0.01707, −0.00923] · 0.94* |
 
-- Uno's C on Test A: B2 0.662, discrete-time hazard 0.671.
-- Observed E2 rate: 27.7% on validation, **36.8% on Test A**. Every model under-predicts the level on Test A (≈ 30–32% predicted).
+- Uno's C on Test A: B2 0.662, discrete-time hazard 0.671, XGBoost 0.689.
+- Observed E2 rate: 27.7% on validation, **36.8% on Test A**. Every model under-predicts the level on Test A: about 30–32% predicted, and 33% for XGBoost.
 
 Figures: `results/baselines/reliability_E*.png` (development), `results/test_a/survival_reliability_E*.png`.
 
@@ -133,13 +138,46 @@ Inverse-volatility weighting alone (R1 vs R0) improves CVaR by 2.6 pt (validatio
 
 Figures: `results/overlay/overlay_book.png` (validation), `results/test_a/overlay_book.png`.
 
+### 3.4 Extension: gradient-boosted discrete-time hazard (descriptive; `xgb/README.md`)
+
+- **Protocol:** `APPROACHES.md` §9, pre-registered before any fit (`3527d7b`), but **after** Phase 6, Phase 8 and Test A had been seen. Validation and Test A are therefore descriptive for this model, and **Test B is its confirmatory test**.
+- **Tuning:** depth-3 trees win for both events (E1: 190 rounds; E2: 770 rounds). Deeper trees did worse, so the gain comes from **low-order interactions and non-linearities**.
+- **Runs:** probe to validate on a Colab Tesla T4 (`b53ac63`). Test A was scored with the saved validate-step models (`9b07a32`). B2 and level 2 reproduce this project's numbers exactly (≤ 1.1e-13).
+
+**Against the selected level-2 model** (95% month-block CIs):
+
+| | Δ Brier vs level 2 | Uno's C: XGBoost / level 2 | Slope: XGBoost / level 2 |
+|---|---|---|---|
+| E1 validation | −0.00076 [−0.00112, −0.00038] | 0.671 / 0.648 | 0.88 / 0.75 |
+| E1 Test A | −0.00051 [−0.00096, −0.00013] | 0.682 / 0.655 | 0.82 / 0.64 |
+| E2 validation | −0.00459 [−0.00627, −0.00308] | 0.679 / 0.663 | 0.98 / 0.97 |
+| E2 Test A | −0.00679 [−0.00905, −0.00471] | 0.689 / 0.671 | 0.94 / 1.09 |
+
+**Where the skill comes from.** The table splits the Brier improvement over the constant Kaplan-Meier forecast (B0) into layers: B2 (volatility) → selected level 2 → XGBoost.
+
+| | Brier skill of XGBoost vs B0 | B2 | Level 2 | XGBoost |
+|---|---|---|---|---|
+| E1 validation / Test A | 3.5% / 4.3% | 39% / 56% | 32% / 24% | 28% / 19% |
+| E2 validation / Test A | 13.3% / 21.4% | 69% / 76% | 14% / 12% | 17% / 12% |
+
+**What drives it** (SHAP, descriptive):
+- E1: σ, the bar k, distance to the 200-day average, the 10/60-day volatility ratio, the market regime.
+- E2: k, σ, distance to the 200-day average, Bollinger width, recent extreme moves, breakouts.
+
+**Cost.** Training is negligible: about 2.5 minutes of GPU for all tuning, and under a minute on a CPU to score Test A. The models are saved and reload-checked (`xgb/models/`, git-ignored). The overlay was not run with this model; whether its sharper E2 ranking improves the tail-risk reduction is an open, to-be-pre-registered Test B question.
+
 ---
 
 ## 4. Interpretation
 
 1. **A volatility-scaled crash is a volatility question.** Once the threshold is scaled by σ, what remains is mostly how well the coming σ is forecast. The HAR forecast in B2 does that, and 22 technical features add at most about 1% of the Brier score. That gain never comes with a calibrated slope. Its high-risk names are calm stocks, so excluding them protects nothing.
 2. **A fixed 30% crash carries information beyond volatility.** For E2, relative volume, recent jumps, price level and range features improve the forecast by about 2–3% of the Brier score. The gain held on validation and on Test A, and it translates into a tail-risk reduction in the overlay.
-3. **Calibration drifts between regimes.** The event rates move a lot: E2 went 24% (development) → 28% (validation) → 37% (Test A). Every fitted model, the baselines included, misses the level. Slopes stay usable while intercepts do not. A model fitted on 2016–22 and never refitted under-predicts later regimes. That is the price of the strict no-refit protocol, which was chosen deliberately before Test A.
+3. **Calibration drifts between regimes.** The event rates move a lot: E2 went 24% (development) → 28% (validation) → 37% (Test A). Every fitted model, the baselines included, misses the level. Slopes stay usable while intercepts do not. A model fitted on 2016–22 and never refitted under-predicts later regimes. That is the price of the strict no-refit protocol, which was chosen deliberately before Test A. The extension narrows the gap without closing it.
+4. **Model form matters at the margin (extension, descriptive).** Shallow boosted trees on the same 22 features do better than both level-2 forms on both events and both periods:
+   - **E2:** they double the features' contribution over B2.
+   - **E1:** they reach a calibrated slope, the condition the stratified Cox missed.
+
+   Point 1 therefore needs a nuance. The E1 shortfall of level 2 is partly a limit of the additive / proportional-hazards forms, not only an absence of signal. The practical reading is unchanged, because E1's total predictability is very small.
 
 ---
 
@@ -149,6 +187,11 @@ Figures: `results/overlay/overlay_book.png` (validation), `results/test_a/overla
 - **The E2 bar.** Recalibrated B2 is the pre-registered bar (P4). That choice was made by the owner after seeing the P4 result (a rule gap, flagged). For E2, *raw* B2 has a lower Brier than recalibrated B2 on Test A (−0.0051, CI includes 0). Against raw B2, the discrete-time hazard's Test A gain is only about −0.0013 (point estimate; not a pre-registered comparison). On validation it is about −0.0042. The E2 result is therefore strongest against the pre-registered bar and weaker against the raw forecast.
 - **The secondary overlay comparison was chosen after validation.** It was labelled as such and written down before Test A (§7.4). Its Test A confirmation is a genuine out-of-sample check, but a single one.
 - **Multiplicity.** There are two events, 8 survival models and 8 overlay rule variants per period. Decisions rest only on the pre-registered comparisons; everything else is descriptive.
+- **The extension was added after the results were seen.** XGBoost was pre-registered (§9) after Phase 6, Phase 8 and Test A were known. That adds a model, and two comparisons per event, chosen with hindsight. Its validation and Test A results are descriptive and support no claim until Test B. Minor technical points:
+  - the GPU and the CPU give predictions differing by ≤ 1.4e-6;
+  - Colab ran Python 3.13 and the local machine 3.12.
+
+  Neither affects the results.
 - **Power.** Measured from the monthly spread of the paired differences (level 2 vs B2), a 6-month Test B gives a standard error of the Brier difference of about **0.0007 for E1** and **0.0015–0.0036 for E2**. The E1 gains (≈ 0.0007–0.0009) are about one standard error: Test B cannot resolve them. The E2 gains (≈ 0.004–0.006) are about 2–4 standard errors: Test B can plausibly confirm them, but not with certainty.
 - **Process incidents, kept in the record:**
   - A row-order bug in stratified Cox predictions invalidated trials 13–16. It was found on development and fixed before validation.
@@ -160,11 +203,11 @@ Figures: `results/overlay/overlay_book.png` (validation), `results/test_a/overla
 ## 6. Pending and perspectives
 
 - **Test B (forward, the clean test).** Landmarks from 2026-10-22 to 2027-04-30 on new SIP data, downloaded and cleaned with the ported pipeline into its own folder. Evaluated **once on or after 2027-05-31**, with the same fitted models and rules (`PROJECT.md` §7.4). `python -m penny_hazard.holdout test-b` currently refuses to run until the forward-data step is implemented.
-- **Phase 7** (random survival forest, DeepSurv, WTTE-RNN). Protocol `APPROACHES.md` and code are committed. It is deferred to a Google Colab notebook because the random survival forest is too slow locally. It is comparison-only and cannot change the H1 selection.
-- **Extension, done through Test A: GPU discrete-time XGBoost** (`APPROACHES.md` §9, `xgb/README.md`). Added after Test A had been seen, so its results are **descriptive** until Test B.
-  - On validation and on Test A, shallow boosted trees on the same 22 features pass §7.3 vs B2 **and** beat the selected level-2 model for both events. For E1, the slope is 0.82–0.88, inside the band the stratified Cox missed.
-  - This suggests the E1 result above is partly a limit of model form. E1 nonetheless stays nearly unpredictable: Brier skill vs the base rate is 3.5–4.3%.
-  - Its Test B overlay comparison is an open TODO, to be pre-registered before the forward data is downloaded.
+- **Phase 7** (random survival forest, DeepSurv, WTTE-RNN). Protocol `APPROACHES.md` and code are committed. It is deferred to a Google Colab notebook (branch `phase7-rsf-notebook`) because the random survival forest is too slow. A first Colab probe on 2 CPU cores put one protocol fit at 0.8–4.3 h, so an ExtraSurvivalTrees timing probe is prepared but not yet run. Phase 7 is comparison-only and cannot change the H1 selection.
+- **XGBoost extension at Test B** (`xgb/`, §3.4). Test B is its confirmatory test, with the same saved models and §9.5 comparisons. **TODO before any Test B data is downloaded:** pre-register its overlay comparison, R3 with the XGBoost E2 exclusion vs R3 with the level-2 E2 exclusion vs R1. The other perspectives from `xgb/README.md`:
+  - a pre-registered level-update rule for drift;
+  - a rolling refit as a sensitivity check;
+  - an explainable boosting machine as a glass-box alternative.
 - **Extension:** point-in-time fundamentals and filing events from SEC EDGAR (`PROJECT.md` §10), under a separate pre-registration.
 
 ---
@@ -177,5 +220,11 @@ Figures: `results/overlay/overlay_book.png` (validation), `results/test_a/overla
 | PH check / level 2 develop / validate | `uv run python -m penny_hazard.models {ph-check, develop, validate}` | `28b0031` / `34fd9f8` / `34fd9f8` |
 | Overlay, validation | `uv run python -m penny_hazard.overlay` | `d99843c` |
 | Test A (survival + overlay) | `uv run python -m penny_hazard.holdout test-a` | `ccc55ec` |
+| Extension: probe, tune, develop, validate (Colab T4) | `xgb/notebooks/xgb_colab.ipynb`, or `uv run python -m penny_xgb.run <step> --device cuda` in `xgb/` | `b53ac63` |
+| Extension: Test A (local CPU, saved models) | `uv run python -m penny_xgb.run export-test-a`, then `test-a --device cpu`, in `xgb/` | `255b76b` / `9b07a32` |
 
-Each run requires a clean git tree and appends to `trials_log.csv` with its commit hash. Outputs are in `results/` (committed); derived data is in `data/derived/` (git-ignored, rebuilt from the copied snapshot by the commands in `CLAUDE.md`). `uv run pytest` runs 170 tests.
+Each run requires a clean git tree and appends to its trial log with its commit hash: `trials_log.csv` for the main project, `xgb/trials_log.csv` for the extension.
+- **Outputs:** `results/` and `xgb/results/` (committed).
+- **Derived data:** `data/derived/` (git-ignored, rebuilt from the copied snapshot by the commands in `CLAUDE.md`).
+- **Extension models:** `xgb/models/` (git-ignored; manifest in `xgb/results/models_manifest.json`).
+- **Tests:** `uv run pytest` runs 170 tests, and 10 more in `xgb/`.

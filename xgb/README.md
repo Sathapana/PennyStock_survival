@@ -25,6 +25,7 @@ An extension of [`PennyStock_survival`](https://github.com/Sathapana/PennyStock_
 | `src/penny_xgb/data.py` | Bundle loading with checksums, provenance (both commits) |
 | `src/penny_xgb/run.py` | `probe` → `tune` → `develop` → `validate` (each once); `load_models()` to reuse saved models |
 | `tests/test_model.py` | Synthetic tests (CPU) |
+| `notebooks/xgb_colab.ipynb` | Colab GPU notebook driving the steps (draft, not executed) |
 
 ## Setup
 
@@ -37,7 +38,7 @@ uv sync
 uv run pytest
 ```
 
-**Colab (GPU runtime, T4 or better).** Run these as shell commands; `uv run` uses the project's own environment:
+**Colab (GPU runtime, T4 or better): use the notebook `xgb/notebooks/xgb_colab.ipynb`.** It clones the branch at a pinned commit, installs the locked versions, runs each step through `penny_xgb.run` with step switches, keeps the results and the trial log on Drive (so the run-once guards survive a runtime reset), saves the models and checks that they reload. The same steps from a shell, without the notebook:
 
 ```bash
 cd /content

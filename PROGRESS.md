@@ -8,7 +8,46 @@
 
 **What this is:** Survival-analysis study of crash timing in the sibling project's point-in-time universe of volatile US small caps. Core question: does anything beat a volatility-forecast random-walk baseline (B2)? "Done" = Phase 9 report written, positive or negative.
 
-**▶ Next step:** wait for **Test B** — forward landmarks 2026-10-22 → 2027-04-30, evaluated **once on or after 2027-05-31** (`PROJECT.md` §7.4). To prepare before then: implement the forward-data step (SIP download with the ported `download.py`, `quality.clean_panel`, universe and features into `data/derived/test_b/`, provenance with SHA-256), then wire `holdout.build_test_frames("test_b")` (it currently raises `NotImplementedError`). Optional meanwhile: Phase 7 as a Google Colab notebook. After Test B: update `REPORT.md` (status → final).
+**▶ Next steps (in this order):**
+
+1. **TODO, time-critical: pre-register the Test B overlay comparison for the XGBoost extension.** The comparison is R3 with the XGBoost E2 exclusion vs R3 with the level-2 E2 exclusion vs R1, under the §8.1 rules. Write it into `APPROACHES.md` (§9, as a dated amendment) and commit it **before any forward (Test B) data is downloaded**, or it is no longer a pre-registration. Details: `xgb/README.md`, *Conclusion and perspective*, item 1.
+2. **Build the Test B forward-data step:**
+   - SIP download with the ported `download.py`;
+   - `quality.clean_panel`, universe and features into `data/derived/test_b/`, provenance with SHA-256;
+   - wire `holdout.build_test_frames("test_b")`, which currently raises `NotImplementedError`;
+   - add an `export-test-b` step to `xgb/` (a mirror of `export-test-a`).
+   The landmark window is 2026-10-22 → 2027-04-30.
+3. **Test B, once, on or after 2027-05-31.**
+   - Main project: `holdout test-b` for survival and overlay (§7.4).
+   - Extension: `xgb` test-b with the saved models (§9.5; Test B is its confirmatory test).
+   - Then mark `REPORT.md` final.
+4. **Optional, Phase 7 random forest:** branch `phase7-rsf-notebook`. Run the step 0b ExtraSurvivalTrees probe on a Colab **CPU High-RAM** runtime (`COMMIT = "833d667"`). Write the dated amendment (estimator, rows, trees) **before** tuning. See the Phase 7 block below.
+5. **Housekeeping:** the GitHub repository is **public** (owner switched it for Colab on 2026-10-24 and plans to make it private again). When it is private again:
+   - the forest notebook clones with the `GITHUB_TOKEN` Colab secret or its `repo.zip` fallback;
+   - the XGBoost notebook clones **without** credentials, so it needs the same token step added first.
+
+**Done & verified (Extension §9, GPU discrete-time XGBoost, 2026-10-24; merged into `main` at `1feac83`):**
+- **Protocol:** `APPROACHES.md` §9 pre-registered before any fit (`3527d7b`). It was added after Phase 6, Phase 8 and Test A had been seen, so validation and Test A are **descriptive** for it, and Test B is its confirmatory test. Location amendment: the project lives in `xgb/`, its own uv project with `penny_hazard` as editable path dependency `..` and its own `xgb/trials_log.csv`.
+- **Code** (`xgb/src/penny_xgb/`):
+  - `model.py`: `DiscreteTimeXGB`. One row per landmark per day, the 22 features + k, `binary:logistic`, `hist`.
+  - `data.py`: bundles checked by SHA-256.
+  - `run.py`: probe → tune → develop → validate → export-test-a → test-a, each run once. Validate saves every model; `load_models()` reloads them on the right device.
+  - `notebooks/xgb_colab.ipynb`: results and trial log kept on Drive.
+  - 10 synthetic tests.
+- **Runs:** probe to validate on a Colab Tesla T4 at `b53ac63`; Test A locally on the CPU at `9b07a32` with the saved models (trials 1–14).
+  - **Tuning:** depth 3 wins (E1: min_child_weight 20, 190 rounds; E2: 100, 770 rounds).
+  - **References reproduce the main project exactly:** 7e-14 vs Phase 6 validation, 1.1e-13 vs the main Test A.
+- **Results (descriptive):** on validation **and** Test A, the only model that passes §7.3 vs B2 **and** beats the selected level-2 model for **both** events.
+  - E1 Test A: −0.00117 vs B2, −0.00051 vs Cox, slope 0.82.
+  - E2 Test A: −0.01325 vs B2, −0.00679 vs level 2, slope 0.94.
+  - Uno's C about +0.02 over level 2.
+- **Interpretation** (`xgb/README.md`, *Conclusion and perspective*):
+  - The gain comes from low-order interactions.
+  - E1 is barely predictable at all: Brier skill vs the base rate is 3.5–4.3%.
+  - The E2 gain is worth the negligible training cost (minutes on a GPU) if Test B confirms it.
+- **Saved models:** `xgb/models/` (git-ignored, about 210 MB, verified locally) and Drive `MyDrive/penny_xgb_models/`. Manifest in `xgb/results/models_manifest.json`.
+  - GPU reload reproduces the saved predictions exactly; CPU reload differs only by float noise (≤ 1.4e-6, tolerance 1e-5).
+  - Colab used Python 3.13, the local machine 3.12; reload works.
 
 **Done & verified (Phase 9 part 1, 2026-10-24):**
 - `holdout.py` (Test A split: from the 21st trading day of 2025 to 20 bars before the data end; run-once guard per part), `overlay.py` made period-generic with the secondary E2 decision; tests (170 pass). Code committed before the run (`ccc55ec`).
@@ -22,7 +61,22 @@
 - **Run once on validation** (115,203 trades, 464 days; trials 37–44): **R3 (E1 Cox exclusion) vs R1 does not work** — ΔCVaR −0.08 pt [−0.56, +0.51], Δmean −0.07 pt. The same with B2's P(E1). Exit criterion met (R3 vs R1 reported with CIs).
 - Findings: (1) the E1 high-risk decile is mostly calm stocks (inverse σ), so excluding it does not cut losses; (2) **descriptive lead:** excluding by the E2 model's P(30% drop) cuts tail risk clearly (vs R1: CVaR +2.7 pt [+2.2, +3.3], share of ≥ 30% losers −1.2 pt, mean +0.33 pt [+0.11, +0.51], max drawdown −3.1 pt); (3) inverse-volatility weighting alone is the largest effect (CVaR +2.6 pt vs equal weight); (4) every rule loses money over 2023–24 (equal-weight book −62%), as the sibling found — the overlay is judged on risk only. Refitted models reproduce the Phase 6 validation Brier exactly.
 
-**Phase 7 — deferred as a perspective (owner decision, 2026-10-23).** Not run; **no Phase 7 outcome was seen**. TODO later as a **Google Colab notebook** (owner has a paid subscription). Protocol `APPROACHES.md` (binding since `bb78f0f`; amendments at the end) and code/tests (`410b92b`: `sequences.py`, `flex.py`, `phase7.py`) are committed and stay valid. Why deferred: step 0 (`phase7 compute-check`, timing only) was stopped after 35 min still inside the first RSF timing fit (E1, 300 trees, min_samples_leaf 50, max_features 0.5, 50k landmarks, ~7 cores busy): scikit-survival's RSF is far slower than the "minutes per fit" estimate of §6.2, so RSF tuning + walk-forward could exceed 10 hours locally. For the Colab run: (1) re-run step 0 there and record any grid / subsample change for RSF as a dated amendment **before** tuning; (2) the notebook needs the derived inputs uploaded (landmark frames with features and outcomes, WTTE sequences) — build them locally from the committed code and record SHA-256 as in §6.5; (3) RSF is CPU-bound (no GPU benefit) — use a high-CPU runtime; (4) also add saving of the fitted Phase 7 models and validation predictions. Phase 7 never changes the H1 selection (level 2, Phase 6).
+**Phase 7 — deferred, partly prepared (Colab notebook on branch `phase7-rsf-notebook`, not merged).** **No Phase 7 outcome has been seen.**
+- **Protocol and code:** `APPROACHES.md` (binding since `bb78f0f`; amendments at the end); code and tests `410b92b` (`sequences.py`, `flex.py`, `phase7.py`).
+- **Local step 0 (2026-10-23):** stopped after 35 min inside the first forest timing fit.
+- **On the branch:**
+  - `notebooks/phase7_rsf_colab.ipynb` (forest only), with private-repo fallbacks, a clean-failing setup, and saving and reload of all final models.
+  - Input bundles exported at `4177a2c` (`results/flex/colab_inputs.json` on that branch; files in `data/derived/flex/bundle/` and on Drive `MyDrive/penny_hazard_flex/`).
+  - `flex.RandomSurvivalForestModel(estimator="rsf"|"extra")`.
+  - Step 0b probe (`833d667`): both estimators on the same runtime, a per-fit cap, and prediction timing.
+- **First Colab probe** (GPU runtime with only **2 CPU cores**): fit time grows about quadratically with rows. One protocol fit (50k rows, 300 trees) is estimated at **0.8–4.3 h**; the whole forest run at up to about 100 h.
+- **Next for Phase 7:**
+  1. Run step 0b on a **CPU High-RAM** runtime.
+  2. Choose the estimator, rows and trees from its table.
+  3. Write the dated amendment before tuning.
+  4. Then tune → develop → validate (once).
+
+  DeepSurv and WTTE-RNN (GPU) have no notebook yet. Phase 7 never changes the H1 selection.
 
 **Done & verified (Phase 6, 2026-10-23):**
 - `models.py`: `Preprocessor` (ported: winsorize 1/99%, median impute + flags, standardize), `CoxFeatures` (lifelines, optional σ-tercile strata), `ph_test` (scaled Schoenfeld vs rank of time), `DiscreteHazard` (person-period, splines for k and 5 fixed features, chunked-Hessian SEs), runners `ph-check`, `develop`, `validate`. Protocol in `PROJECT.md` §6.1 committed before any outcome.
@@ -72,10 +126,13 @@
 **In progress:** none.
 
 **Blockers / open questions:**
-- Carried into Phases 8–9: (1) the models going to Test A / Test B are the *selected* ones — E1 stratified Cox (failed the slope band on validation), E2 discrete-time hazard (passed); Phase 9 tests them as frozen, fitted on development (refit on development + validation is **not** pre-registered — decide and write down before Test A). (2) Calibration drifts between periods (B2 E1 slope 0.99 on development, 0.56 on validation). (3) Test B power is limited (paired SE about 0.0007–0.0025 for E1); the E1 validation gain (−0.0009) is at that limit.
-- New frozen choice not in the draft spec: 1,000 bootstrap replicates for final CIs (design experiments used 200).
-- pandas < 3 (lifelines constraint). It did not hurt porting (Phase 1). Alternative if needed later: drop lifelines and use scikit-survival + statsmodels `PHReg`. Not decided.
-- `download.py` and the quality pipeline (`quality.clean_panel`) have now run end to end on the mid-cap download (Phase 4), into `data/derived/midcap/`. The forward test (Test B) will reuse them with its own output folder.
+- **TODO before any Test B data:** the Test B overlay pre-registration for the XGBoost extension (Next steps, item 1).
+- **Test B power is limited.** The 6-month standard error of the paired Brier difference is about 0.0007 (E1) and 0.0015–0.0036 (E2). The E1 gains (main level 2, and XGBoost vs level 2) are about one SE, so Test B can probably resolve only the E2 effects and XGBoost vs B2.
+- **Calibration level drift.** The E2 event rate went 24% (development) → 28% (validation) → 37% (Test A), and every model fitted on 2016–2022 under-predicts it. Any level-update rule for future periods must be pre-registered before it is used.
+- **1,000 bootstrap replicates** for final CIs; design experiments used 200. This was a new frozen choice, not in the draft spec.
+- **pandas < 3**, forced by lifelines. Alternative if needed: scikit-survival + statsmodels `PHReg`. Not decided.
+- `download.py` and `quality.clean_panel` have run end to end (mid-cap download, Phase 4). Test B will reuse them with its own output folder.
+- **Python versions:** Colab runs Python 3.13, locally 3.12 is pinned. Saved models load across both, with a warning.
 
 **Key decisions (do not re-litigate):**
 - Separate project. Data copied with checksums, code ported, never import `penny_entry`.
@@ -87,10 +144,33 @@
 - Design questions are settled only by `PROBLEMATICS.md` experiments with rules written first.
 
 **Where things live:**
-- Spec `PROJECT.md` · problems `PROBLEMATICS.md` · data record `provenance.json` · inherited pipeline config `config/pipeline.yaml` · frozen config `config/frozen.yaml` · design runs `design_log.csv` + `results/design/` · model trials `trials_log.csv` (trials 1–68; 13–16 invalid).
-- Derived outputs (git-ignored, reproducible): `data/derived/universe.parquet`, `features.parquet` (22 features), `landmarks_h20.parquet`, `event_counts.csv`, `midcap_sample/n1500/` (P6 download), `midcap/` (raw downloads, cleaned download panel, mid-cap universe, mid-cap and penny landmarks with E1/E2/E2b/E3).
-- Committed results: `results/design/` (P1–P7), `results/km/` (Phase 4), `results/baselines/` (Phase 5: `wf_summary.csv`, `wf_by_year.csv`, `wf_fits.csv`, `reliability.csv`, reliability plots); `results/models/` (Phase 6: `ph_check.*`, `develop_summary.csv`, `validation_summary.csv`, `validation_coefficients.csv`); `results/overlay/` (Phase 8: summary, differences, decision, daily book + plot); `results/test_a/` (Phase 9: survival + overlay); `REPORT.md`; `trials_log.csv`.
-- Verify state: `git log --oneline`, `uv run pytest`, `uv run python -m penny_hazard.provenance verify`.
+- **Docs:**
+  - spec `PROJECT.md` · problems `PROBLEMATICS.md` · Phase 7 + extension protocols `APPROACHES.md` · results `REPORT.md`;
+  - data record `provenance.json` · inherited pipeline config `config/pipeline.yaml` · frozen config `config/frozen.yaml`;
+  - design runs `design_log.csv` + `results/design/` · model trials `trials_log.csv` (trials 1–68; 13–16 invalid).
+- **Branches:**
+  - `main`: everything below, including `xgb/` since `1feac83`.
+  - `phase7-rsf-notebook`: forest notebook, ExtraSurvivalTrees option and probe, `results/flex/colab_inputs.json`; not merged.
+  - `PennyStock_survival_xgb`: merged; kept as the record of the extension's development.
+- **Extension `xgb/`:** own uv project (run commands from inside `xgb/`), own `xgb/trials_log.csv` (trials 1–14), results in `xgb/results/`, write-up in `xgb/README.md`, saved models in `xgb/models/` (git-ignored).
+- **Derived outputs** (git-ignored, reproducible):
+  - `data/derived/universe.parquet`, `features.parquet` (22 features), `landmarks_h20.parquet`, `event_counts.csv`;
+  - `midcap_sample/n1500/` (P6 download), `midcap/` (raw downloads, cleaned download panel, mid-cap universe, mid-cap and penny landmarks with E1/E2/E2b/E3);
+  - **`flex/bundle/`**: `dev_E1/E2`, `val_E1/E2` + `bundle.json` (exported at `4177a2c`); `test_a_E1/E2` + `bundle_test_a.json` (exported at `255b76b`).
+- **Committed results:**
+  - `results/design/` (P1–P7), `results/km/` (Phase 4);
+  - `results/baselines/` (Phase 5: `wf_summary.csv`, `wf_by_year.csv`, `wf_fits.csv`, `reliability.csv`, reliability plots);
+  - `results/models/` (Phase 6: `ph_check.*`, `develop_summary.csv`, `validation_summary.csv`, `validation_coefficients.csv`);
+  - `results/overlay/` (Phase 8: summary, differences, decision, daily book + plot);
+  - `results/test_a/` (Phase 9: survival + overlay);
+  - `xgb/results/` (extension), `REPORT.md`, `trials_log.csv`.
+- **Google Drive (owner's account):**
+  - `MyDrive/penny_hazard_flex/`: input bundles. `dev_*` + `bundle.json` are uploaded; `val_*` were uploaded for the XGBoost validate step.
+  - `MyDrive/penny_xgb_results/`: the extension's results and trial log, as written on Colab.
+  - `MyDrive/penny_xgb_models/`: the extension's saved models.
+- **Verify state:**
+  - `git log --oneline`, `uv run pytest` (170 tests), `uv run python -m penny_hazard.provenance verify`;
+  - in `xgb/`: `uv run pytest` (10 tests).
 
 ---
 
@@ -138,7 +218,9 @@ Each phase has an exit criterion. Do not start a phase before the previous one's
 
 ### Phase 7 — Optional: RSF, DeepSurv, WTTE-RNN ⏸ deferred (perspective)
 - [x] Protocol `APPROACHES.md` + code and tests (`410b92b`)
-- [ ] Run later as a Google Colab notebook (owner, paid subscription): step 0 on Colab → tune → develop → validate (once)
+- [x] Colab forest notebook + ExtraSurvivalTrees option and probe (branch `phase7-rsf-notebook`, `833d667`)
+- [ ] Step 0b probe on a CPU runtime → dated amendment → tune → develop → validate (once)
+- [ ] DeepSurv / WTTE-RNN on a Colab GPU (no notebook yet)
 - **Exit:** compared with level 2 on validation
 
 ### Phase 8 — Risk overlay (validation) ✅
@@ -149,8 +231,15 @@ Each phase has an exit criterion. Do not start a phase before the previous one's
 - [x] Protocol `PROJECT.md` §7.4 (`02f3737`), Test A runner + tests (`ccc55ec`)
 - [x] Test A once (trials 45–68)
 - [x] `REPORT.md` (interim final)
-- [ ] Test B: forward-data step, then run once on or after 2027-05-31; finalize `REPORT.md`
+- [ ] **TODO first:** pre-register the Test B overlay comparison for the extension (before any Test B data)
+- [ ] Test B: forward-data step, then run once on or after 2027-05-31 (main + extension); finalize `REPORT.md`
 - **Exit:** report written, positive or negative ✅ (interim; final after Test B)
+
+### Extension §9 — GPU discrete-time XGBoost (`xgb/`) ✅ through Test A
+- [x] Protocol `APPROACHES.md` §9 (`3527d7b`) + location amendment; code, notebook, tests
+- [x] Probe → tune → develop → validate on a Colab T4 (`b53ac63`); models saved and reload-checked
+- [x] Test A, descriptive (`9b07a32`); conclusion in `xgb/README.md`; merged into `main` (`1feac83`)
+- [ ] Test B overlay pre-registration (TODO) · Test B run (confirmatory)
 
 ---
 
@@ -179,3 +268,4 @@ Each phase has an exit criterion. Do not start a phase before the previous one's
   - **Descriptive results:** on validation and on Test A, the only model that passes §7.3 vs B2 **and** beats level 2 for **both** events. E1 Test A: −0.00117 vs B2, −0.00051 vs Cox, slope 0.82. E2 Test A: −0.01325 vs B2, −0.00679 vs level 2, slope 0.94.
   - Test B is its confirmatory test. Models are saved in `xgb/models/` (git-ignored) and on Drive.
   - **TODO (before any Test B data):** pre-register the Test B overlay comparison (`xgb/README.md`, Conclusion and perspective).
+- Extension Test A step added and run (`9b07a32` → `d803464`); models also saved locally in `xgb/models/` and verified. "Conclusion and perspective" written in `xgb/README.md`; the Test B overlay pre-registration is left as an open TODO. Branch merged into `main` (`1feac83`) and pushed. `PROGRESS.md` updated for the handoff.

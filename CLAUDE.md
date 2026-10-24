@@ -15,6 +15,7 @@ Documents, in reading order:
 - `PROJECT.md`: specification (data, universe, events, features, models, validation, overlay, bias checklist).
 - `PROBLEMATICS.md`: open design questions P1–P7, each settled by an experiment with a decision rule written before it runs.
 - `REPORT.md`: results and conclusions (interim final; Test B pending).
+- `FULL_REPORT.md`: the full study (objective, data, P1-P7, methodology, results with figures, discussion); figures in `results/report/` from `penny_hazard.report_figures`.
 - `xgb/`: GPU discrete-time XGBoost extension (`APPROACHES.md` §9), its own uv project with its own `trials_log.csv`. Done through Test A (descriptive). Results, conclusion and an open TODO (Test B overlay pre-registration) are in `xgb/README.md`. Run its commands from inside `xgb/`.
 - `APPROACHES.md`: Phase 7 methods and protocol (RSF, DeepSurv, WTTE-RNN), written before any Phase 7 fit. Phase deferred: to run later as a Google Colab notebook.
 - `PROVENANCE.md` / `provenance.json`: copied data, sibling commit, SHA-256, row counts.
@@ -45,6 +46,7 @@ uv run python -m penny_hazard.phase7 compute-check # Phase 7 step 0: timing + pl
 uv run python -m penny_hazard.phase7 tune         # Phase 7 tuning on the 2021-22 inner split (development)
 uv run python -m penny_hazard.phase7 develop      # Phase 7 walk-forward vs B2 and level 2
 uv run python -m penny_hazard.phase7 validate     # Phase 7 validation (RUN ONCE)
+uv run python -m penny_hazard.report_figures    # figures for FULL_REPORT.md from committed tables -> results/report/
 uv run pytest                                    # all tests
 uv run ruff check . && uv run ruff format .
 uv run jupyter lab

@@ -1,0 +1,148 @@
+{
+  "extension_commit": "b53ac63eb85fee2d009ae9b04c1f7dec676c0072",
+  "main_commit": "b53ac63eb85fee2d009ae9b04c1f7dec676c0072",
+  "trained_on": "all development landmarks 2016-2022 (window inside the period)",
+  "chosen": {
+    "E1": {
+      "params": {
+        "max_depth": 3,
+        "min_child_weight": 20
+      },
+      "rounds": 190,
+      "config": 1,
+      "tune_brier_20": 0.07862120544567955
+    },
+    "E2": {
+      "params": {
+        "max_depth": 3,
+        "min_child_weight": 100
+      },
+      "rounds": 770,
+      "config": 0,
+      "tune_brier_20": 0.20046723710202166
+    }
+  },
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "horizon": 20,
+  "versions": {
+    "python": "3.13.16",
+    "numpy": "2.5.4",
+    "pandas": "2.3.3",
+    "xgboost": "3.4.1",
+    "scikit-learn": "1.9.1",
+    "lifelines": "0.30.3"
+  },
+  "device": "cuda",
+  "xgboost_cuda": true,
+  "gpu": "Tesla T4, 580.82.07",
+  "files": {
+    "X1_xgb_dth_E1_seed0.ubj": {
+      "kind": "booster",
+      "model": "X1_xgb_dth",
+      "event": "E1",
+      "seed": 0,
+      "rounds": 190,
+      "sha256": "3a33908008d5c908dff5e48b1614be05da05ce92ea8419e80e428da82959113a"
+    },
+    "X1_xgb_dth_E1_seed1.ubj": {
+      "kind": "booster",
+      "model": "X1_xgb_dth",
+      "event": "E1",
+      "seed": 1,
+      "rounds": 190,
+      "sha256": "db7c3e8dd0e848c6373dddcd4fd8244df80501681ee447a4db2ee17221ee9ec0"
+    },
+    "X1_xgb_dth_E1_seed2.ubj": {
+      "kind": "booster",
+      "model": "X1_xgb_dth",
+      "event": "E1",
+      "seed": 2,
+      "rounds": 190,
+      "sha256": "d160c80584b8581d77119a07d92ec8bee5d82dde3b43853a5651708246a09ad0"
+    },
+    "B2_recal_E1.joblib": {
+      "kind": "reference",
+      "model": "B2_recal",
+      "event": "E1",
+      "sha256": "2930961e0d6d6e9fc1eb968240f211a1e5f633a577aba1226dcbee5e6d2e86aa"
+    },
+    "L2_cox_strat_E1.joblib": {
+      "kind": "reference",
+      "model": "L2_cox_strat",
+      "event": "E1",
+      "sha256": "98ec1e4980c68aa247fd2aa6e4f0ee7da0d038dad77c364d93ea548942cb18ab"
+    },
+    "L2_dth_E1.joblib": {
+      "kind": "reference",
+      "model": "L2_dth",
+      "event": "E1",
+      "sha256": "6bc54d603d84bcd9eb539b5a63dfc96faeddb8b237c84d5142bc166661a7375e"
+    },
+    "validation_pred_E1.npz": {
+      "kind": "predictions",
+      "event": "E1",
+      "sha256": "1a951a0999a3e4de971c56ad72e7e852e70d89d854f0a72d638369588699adbb"
+    },
+    "validation_keys_E1.parquet": {
+      "kind": "prediction_keys",
+      "event": "E1",
+      "sha256": "dc8de32d5f6eff2021e5c8d0482583e381f8ee3262e89a426ae103f6495b9008"
+    },
+    "X1_xgb_dth_E2_seed0.ubj": {
+      "kind": "booster",
+      "model": "X1_xgb_dth",
+      "event": "E2",
+      "seed": 0,
+      "rounds": 770,
+      "sha256": "5cb9bee9e6faeee7fd99729ed1d862dedee30d765cd7a0d9577759c17484cac0"
+    },
+    "X1_xgb_dth_E2_seed1.ubj": {
+      "kind": "booster",
+      "model": "X1_xgb_dth",
+      "event": "E2",
+      "seed": 1,
+      "rounds": 770,
+      "sha256": "e7fc206e05d97f54cc7f47568552772dffb30a5ae8c148e7acd429daf5380061"
+    },
+    "X1_xgb_dth_E2_seed2.ubj": {
+      "kind": "booster",
+      "model": "X1_xgb_dth",
+      "event": "E2",
+      "seed": 2,
+      "rounds": 770,
+      "sha256": "37c58425309cf570793656453cc7918112f5dee18e41c22027d528a0ca1f5047"
+    },
+    "B2_recal_E2.joblib": {
+      "kind": "reference",
+      "model": "B2_recal",
+      "event": "E2",
+      "sha256": "a7ce1ac982a6a907167e441415e3704104860e46671503997d2f11261bb51f9b"
+    },
+    "L2_cox_strat_E2.joblib": {
+      "kind": "reference",
+      "model": "L2_cox_strat",
+      "event": "E2",
+      "sha256": "28bc92ba3e473a240c6a8adc9efb605b192cf4d364d73fcc723f343de27738ea"
+    },
+    "L2_dth_E2.joblib": {
+      "kind": "reference",
+      "model": "L2_dth",
+      "event": "E2",
+      "sha256": "bfe5b86ec68a1c60fb28be7b9d76b59fdbbb3c038924d241a308328f6958fb76"
+    },
+    "validation_pred_E2.npz": {
+      "kind": "predictions",
+      "event": "E2",
+      "sha256": "f82e3088fe146f478a64522adac0acf93c235665e446885753dee4245d7a5c8a"
+    },
+    "validation_keys_E2.parquet": {
+      "kind": "prediction_keys",
+      "event": "E2",
+      "sha256": "dc8de32d5f6eff2021e5c8d0482583e381f8ee3262e89a426ae103f6495b9008"
+    }
+  }
+}

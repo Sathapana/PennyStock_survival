@@ -1,0 +1,30 @@
+{
+  "extension_commit": "b53ac63eb85fee2d009ae9b04c1f7dec676c0072",
+  "main_commit": "b53ac63eb85fee2d009ae9b04c1f7dec676c0072",
+  "device": "cuda",
+  "xgboost_cuda": true,
+  "gpu": "Tesla T4, 580.82.07",
+  "rounds": 200,
+  "events": {
+    "E1": {
+      "tune_train_landmarks": 217327,
+      "seconds_per_round": 0.06563936593499989,
+      "predict_seconds_20000_landmarks": 0.2166183499999761,
+      "upper_bound_hours": {
+        "tune": 0.3340577300507865,
+        "develop": 0.6160809035959542,
+        "validate": 0.25806687539744855
+      }
+    },
+    "E2": {
+      "tune_train_landmarks": 217327,
+      "seconds_per_round": 0.060411803090000264,
+      "predict_seconds_20000_landmarks": 0.19666467499996543,
+      "upper_bound_hours": {
+        "tune": 0.30745314981416894,
+        "develop": 0.5670158098785462,
+        "validate": 0.23751425746556953
+      }
+    }
+  }
+}

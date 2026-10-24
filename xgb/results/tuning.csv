@@ -1,0 +1,9 @@
+event,model,config,params,rounds,brier_20,seconds
+E1,X1_xgb_dth,0,"{""max_depth"": 3, ""min_child_weight"": 100}",229,0.07898342597168374,16.949979856000027
+E1,X1_xgb_dth,1,"{""max_depth"": 3, ""min_child_weight"": 20}",190,0.07862120544567955,15.974754777000044
+E1,X1_xgb_dth,2,"{""max_depth"": 6, ""min_child_weight"": 100}",93,0.07903787185813009,15.821465407999995
+E1,X1_xgb_dth,3,"{""max_depth"": 6, ""min_child_weight"": 20}",86,0.07913703645856798,15.890291953000087
+E2,X1_xgb_dth,0,"{""max_depth"": 3, ""min_child_weight"": 100}",770,0.20046723710202166,24.938255301000027
+E2,X1_xgb_dth,1,"{""max_depth"": 3, ""min_child_weight"": 20}",562,0.20082496710107592,21.457984831999966
+E2,X1_xgb_dth,2,"{""max_depth"": 6, ""min_child_weight"": 100}",213,0.20107863850080326,18.259154627000044
+E2,X1_xgb_dth,3,"{""max_depth"": 6, ""min_child_weight"": 20}",199,0.20087309810850976,18.089084864999904

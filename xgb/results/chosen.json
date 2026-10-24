@@ -1,0 +1,24 @@
+{
+  "extension_commit": "b53ac63eb85fee2d009ae9b04c1f7dec676c0072",
+  "main_commit": "b53ac63eb85fee2d009ae9b04c1f7dec676c0072",
+  "chosen": {
+    "E1": {
+      "params": {
+        "max_depth": 3,
+        "min_child_weight": 20
+      },
+      "rounds": 190,
+      "config": 1,
+      "tune_brier_20": 0.07862120544567955
+    },
+    "E2": {
+      "params": {
+        "max_depth": 3,
+        "min_child_weight": 100
+      },
+      "rounds": 770,
+      "config": 0,
+      "tune_brier_20": 0.20046723710202166
+    }
+  }
+}

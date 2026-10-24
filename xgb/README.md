@@ -9,6 +9,39 @@ An extension of [`PennyStock_survival`](https://github.com/Sathapana/PennyStock_
 - **Test B (forward, evaluated on or after 2027-05-31) is this model's confirmatory test**;
 - the extension never changes the main project's H1 selection.
 
+## Results (2026-10-24, Colab Tesla T4, all steps at `b53ac63`; trials 1–12 in `xgb/trials_log.csv`)
+
+**Status:** probe, tune, develop and validate are done. **Test B** (evaluated on or after 2027-05-31) is the confirmatory test. Validation is **descriptive**: it is the third look at it, and this model was added after Phase 6, Phase 8 and Test A had been seen (§9).
+
+- **Probe:** 0.06 s per boosting round on 217k landmarks. Upper bound for all steps: about 2.3 h for both events.
+- **Tuning (development, 2021–22 tune-test):** shallow trees win for both events.
+
+  | Event | Chosen configuration | Rounds | Tune-test Brier at 20 |
+  |---|---|---|---|
+  | E1 | depth 3, min_child_weight 20 | 190 | 0.07862 |
+  | E2 | depth 3, min_child_weight 100 | 770 | 0.20047 |
+
+  Depth-6 trees stop early (86–213 rounds) and score worse.
+
+IPCW Brier at 20, differences with 95% month-block CIs, calibration slope:
+
+| Event | Period | XGBoost Brier | Δ vs B2 (recal.) | Δ vs selected level 2 | Slope | vs B2 (§7.3) | Beats level 2 (§2.5) |
+|---|---|---|---|---|---|---|---|
+| E1 | Development walk-forward 2018–22 | 0.08929 | −0.00094 [−0.00170, −0.00022] | −0.00022 [−0.00090, +0.00036] | 0.91 | (reported) | (reported) |
+| E1 | **Validation 2023–24** | **0.07414** | **−0.00164 [−0.00258, −0.00083]** | **−0.00076 [−0.00112, −0.00038]** | **0.88** | **yes** | **yes** |
+| E2 | Development walk-forward 2018–22 | 0.16938 | −0.00594 [−0.00922, −0.00285] | −0.00591 [−0.00941, −0.00300] | 0.69 | (reported) | (reported) |
+| E2 | **Validation 2023–24** | **0.17762** | **−0.00848 [−0.01061, −0.00657]** | **−0.00459 [−0.00627, −0.00308]** | **0.98** | **yes** | **yes** |
+
+The selected level-2 models are the E1 stratified Cox and the E2 discrete-time hazard. On validation they score 0.07490 (slope 0.75) and 0.18221 (slope 0.97). The reference models reproduce the main project's numbers exactly: maximum |Δ Brier| vs Phase 6 = 7e-14.
+
+**Reading.** On validation, this is the only model that passes the §7.3 rule against B2 **and** beats level 2 for **both** events. For E1, the primary event, its slope (0.88) is inside the band where the Phase 6 Cox failed (0.75), and it doubles the gain over B2. For E2, the gain over B2 is 4.6% of the Brier score, against 2.1% for level 2. The development slope for E2 (0.69) did not carry over to validation (0.98).
+
+**What drives it.** SHAP contributions (`results/shap_importance.csv`) show that E1 is driven by σ, the bar k, distance to the 200-day average, the 10/60-day volatility ratio and the market regime. E2 is driven by k, σ, distance to the 200-day average, Bollinger width, recent extreme moves and breakouts.
+
+**Power at Test B.** A 6-month test gives a standard error of the Brier difference of about 0.0007 for E1 and 0.0015–0.0036 for E2. The validation gains are about 2 SE (E1) and 2–6 SE (E2).
+
+**Saved models:** 3 boosters per event, the reference models, the validation predictions and their keys, in `MyDrive/penny_xgb_models/`. The manifest is in `results/models_manifest.json`. The reload check passed: the difference on the GPU is 0.0, and on the CPU at most 1.4e-6 of float noise.
+
 ## How it relates to the main project
 
 | | |

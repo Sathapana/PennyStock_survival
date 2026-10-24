@@ -74,6 +74,8 @@ A step refuses to run again once its output exists.
 ```python
 from penny_xgb.run import load_models
 
-models = load_models()  # {(event, model name): fitted model}
+models = load_models()  # {(event, model name): fitted model}; device="cpu" forces the CPU
 F = models[("E2", "X1_xgb_dth")].predict(frame)  # frame: landmarks with the 22 features
 ```
+
+XGBoost's model file does not keep the device. `load_models()` puts the boosters back on their training device (GPU) when one is present, where predictions equal the saved ones **exactly**. On a CPU the predictions differ only by float summation noise, at most 1.4e-6 observed (`CROSS_DEVICE_TOLERANCE` = 1e-5).

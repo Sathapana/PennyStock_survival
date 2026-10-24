@@ -366,9 +366,29 @@ def run_validate(device: str) -> None:
 # --------------------------------------------------------------------------- reuse
 
 
-def load_models(directory: Path | None = None) -> dict:
+CROSS_DEVICE_TOLERANCE = 1e-5  # GPU vs CPU float summation order (observed max 1.4e-6)
+
+
+def gpu_available() -> bool:
+    import subprocess
+
+    try:
+        return (
+            subprocess.run(["nvidia-smi"], capture_output=True, check=False).returncode
+            == 0
+        )
+    except FileNotFoundError:
+        return False
+
+
+def load_models(directory: Path | None = None, device: str | None = None) -> dict:
     """{(event, model name): fitted model} from a saved models folder: the extension as
-    a 3-seed ensemble of reloaded boosters, the references from joblib."""
+    a 3-seed ensemble of reloaded boosters, the references from joblib.
+
+    XGBoost's model file does not keep the device, so the boosters are put on `device`:
+    by default the one they were trained on if a GPU is present, else the CPU. On the
+    training device predictions equal the saved ones exactly; across devices they differ
+    by float noise only (at most CROSS_DEVICE_TOLERANCE)."""
     import joblib
     import xgboost as xgb
 
@@ -376,6 +396,9 @@ def load_models(directory: Path | None = None) -> dict:
 
     directory = directory or models_dir()
     manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+    if device is None:
+        trained = manifest.get("device", "cpu")
+        device = trained if trained == "cpu" or gpu_available() else "cpu"
     current = versions()
     for library, saved in manifest["versions"].items():
         if current.get(library) != saved:
@@ -390,9 +413,10 @@ def load_models(directory: Path | None = None) -> dict:
         if info["kind"] == "reference":
             out[(info["event"], info["model"])] = joblib.load(path)
             continue
-        model = DiscreteTimeXGB(manifest["horizon"])
+        model = DiscreteTimeXGB(manifest["horizon"], device=device)
         model.booster = xgb.Booster()
         model.booster.load_model(path)
+        model.booster.set_param({"device": device})
         model.best_rounds = info["rounds"]
         members.setdefault(info["event"], []).append(model)
     for event, fitted in members.items():

@@ -125,9 +125,14 @@ def test_saved_models_reload(tmp_path, monkeypatch):
             "sha256": data.sha256(path),
         }
     (tmp_path / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
-    loaded = run.load_models(tmp_path)[("E1", "X1_xgb_dth")]
+    loaded = run.load_models(tmp_path, device="cpu")[("E1", "X1_xgb_dth")]
+    assert all(m.params["device"] == "cpu" for m in loaded.members)
+    config = json.loads(loaded.members[0].booster.save_config())
+    assert config["learner"]["generic_param"]["device"] == "cpu"
     expected = np.mean([m.predict(train.iloc[:50]) for m in members], axis=0)
-    np.testing.assert_allclose(loaded.predict(train.iloc[:50]), expected, rtol=1e-6)
+    np.testing.assert_array_equal(
+        loaded.predict(train.iloc[:50]), expected
+    )  # same device
     (tmp_path / "X1_xgb_dth_E1_seed0.ubj").write_bytes(b"tampered")
     with pytest.raises(ValueError):
         run.load_models(tmp_path)

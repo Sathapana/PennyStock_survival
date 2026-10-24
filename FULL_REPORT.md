@@ -25,13 +25,15 @@
 8. [Discussion](#7-discussion)
 9. [Threats to validity](#8-threats-to-validity)
 10. [Conclusion and perspectives](#9-conclusion-and-perspectives)
-11. [Appendices: glossary, reproducibility, file index](#appendices)
+11. [Appendices: glossary, reproducibility, file index, methods and theory](#appendices)
+
+> **Reading guide.** Short **Background** notes (in grey boxes like this one) explain each technical idea where it first appears. **[Appendix D](#d-methods-and-theory)** gives the full equations and the theory behind them, with references.
 
 ---
 
 ## Executive summary
 
-**Question.** For a volatile US small cap ($0.50–$5) on a given day, what is the probability of a **crash within the next 20 trading days**? Does anything predict it better than a **volatility forecast plugged into a random walk** (baseline **B2**)?
+**Question.** For a volatile US small cap (\$0.50–\$5) on a given day, what is the probability of a **crash within the next 20 trading days**? Does anything predict it better than a **volatility forecast plugged into a random walk** (baseline **B2**)?
 
 **Approach.** Each stock-day is a *landmark*. The study follows each landmark for 20 bars and models the time to the first crash with survival methods, censoring at the end of the series. Two crash definitions:
 - **E1 (primary):** the low falls 2·σ·√20 below the running peak (a crash scaled by volatility);
@@ -66,11 +68,11 @@ Volatility is different. It clusters and can be forecast, so *the risk of a larg
 
 ### 1.2 Objective and hypotheses
 
-**Objective.** At each landmark t, using only information available at the close of t, estimate the survival function
+**Objective.** At each landmark t, using only information $x_t$ available at the close of t, estimate the survival function
 
-  S(k | x_t) = P(no crash within k trading days), k = 1…20,
+$$S(k \mid x_t) = P(T > k \mid x_t) = P(\text{no crash within } k \text{ trading days}), \qquad k = 1, \dots, 20,$$
 
-and assess whether features beyond volatility improve it.
+where $T$ is the bar of the first crash after t. Then assess whether features beyond volatility improve it. The quantity that is scored is its complement, the crash probability $F(20 \mid x_t) = 1 - S(20 \mid x_t)$.
 
 | Hypothesis | Statement (pre-registered, `PROJECT.md` §1) |
 |---|---|
@@ -82,6 +84,16 @@ and assess whether features beyond volatility improve it.
 - **Timing matters, not just occurrence.** A crash on day 2 differs from one on day 19 for anyone holding a position. Survival models give the whole curve, P(crash by k) for every k.
 - **Censoring is real.** Series end (delistings, data cuts), so some landmarks are not followed for 20 bars. Survival methods and **IPCW** (inverse probability of censoring weighting) use those landmarks correctly instead of dropping them.
 - **Landmarking avoids look-ahead.** Each landmark uses only features at t, so features are fixed covariates, with no time-varying machinery that could leak the future.
+
+> **Background: survival analysis in three equations.** Survival analysis models a *time to an event* $T$ (here, bars until the first crash). Three functions describe it, and each one determines the other two:
+>
+> - **Survival function:** $S(k) = P(T > k)$, the chance of no crash through bar $k$.
+> - **Cumulative incidence:** $F(k) = 1 - S(k)$, the chance of a crash by bar $k$.
+> - **Hazard:** $h(k) = P(T = k \mid T \ge k)$, the chance of a crash *on* bar $k$ for a stock that has not crashed yet.
+>
+> In discrete time, $S(k) = \prod_{j=1}^{k} \bigl(1 - h(j)\bigr)$: to survive to $k$, the stock must survive each bar in turn. Models usually describe the hazard, because covariates act on it in a simple way.
+>
+> **Censoring** means a landmark's follow-up stops before an event or the horizon, e.g. because the series ends. All we know is that $T$ is larger than the last bar observed. Dropping these landmarks would bias the crash rate, because they leave the sample for reasons linked to time. Treating them as "no crash" would bias it the other way. **IPCW** reweights the landmarks whose outcome *is* known by $1/\hat G$, where $\hat G(k)$ is the estimated chance of still being under observation at bar $k$. Each fully observed landmark then also stands in for comparable landmarks that were lost. See [D.1](#d1-survival-analysis-basics) and [D.7](#d7-evaluation-metrics).
 
 ### 1.4 Non-goals
 
@@ -120,7 +132,7 @@ The data is a **frozen copy** of the sibling's processed data. Each file has a S
 |---|---|
 | Daily panel | 5,264,241 bars, 3,307 series, 2016-01-04 → 2026-10-21, SIP feed (Alpaca) |
 | Prices | Split-adjusted OHLC for returns, events and indicators; as-traded close and dollar volume for filters only |
-| Universe | 589,609 point-in-time member-days: as-traded price $0.50–$5, plus the sibling's liquidity filters (`config/pipeline.yaml`) |
+| Universe | 589,609 point-in-time member-days: as-traded price \$0.50–\$5, plus the sibling's liquidity filters (`config/pipeline.yaml`) |
 | Unit | **Series**, not symbol: tickers are reused, and series are cut at gaps > 30 days and at discontinuities. Nothing rolls across a cut |
 | Market context | IWM daily bars (market-regime feature) |
 | Mid-cap reference | 3,482 exchange-listed symbols downloaded separately (SIP), cleaned with the ported pipeline; used for descriptive comparison only (P6) |
@@ -146,9 +158,17 @@ The data is a **frozen copy** of the sibling's processed data. Each file has a S
 
 A landmark is every universe member-day with at least **80 prior bars**, which is the warm-up needed by the longest indicators (584,106 of 589,609 member-days qualify). Each landmark is followed for **H = 20 bars**.
 
+> **Background: landmarking.** A *landmark analysis* (van Houwelingen, 2007) starts a new, short follow-up at each chosen time point and uses only what is known at that point as covariates. One stock therefore contributes many overlapping landmarks, one per day. This keeps the models simple (fixed covariates, a 20-bar horizon) and makes look-ahead impossible by construction. The price is strong dependence between neighbouring landmarks, which the month-block bootstrap handles ([D.8](#d8-inference-block-bootstrap-pairing-and-design-effect)).
+
 ### 3.2 Crash events
 
-The running peak **starts at t**, never before it. A crash is the first bar k whose **low** falls far enough below it:
+The running peak **starts at t**, never before it. A crash is the first bar k whose **low** falls far enough below it. With $C$ the split-adjusted close and $L$ the low:
+
+$$M_k = \max\bigl(C_t, C_{t+1}, \dots, C_{t+k-1}\bigr), \qquad D_k = \log \frac{L_{t+k}}{M_k},$$
+
+$$T_{E1} = \min\Bigl\{k \in 1..20 : D_k \le -\kappa \, \sigma_t \sqrt{20}\Bigr\}, \quad \kappa = 2, \qquad T_{E2} = \min\Bigl\{k \in 1..20 : L_{t+k} \le 0.70 \, M_k\Bigr\}.$$
+
+The same definitions in the notation of `events.py`:
 
 ```text
 peak(k) = max(close_t, close_t+1, ..., close_t+k-1)        (running peak, from t)
@@ -159,7 +179,9 @@ E2 (secondary) : low_t+k <= 0.70 * peak(k)                  fixed 30% drop
 E2b, E3        : 50% drop; liquidity death (5-bar dollar volume < $50k) - sensitivity only
 ```
 
-σ_t is the 60-day volatility at t, computed only from data up to and including t.
+σ_t is the 60-day volatility at t, computed only from data up to and including t: the standard deviation of the 60 daily log returns $r_s = \log(C_s / C_{s-1})$ before t.
+
+> **Background: why $\sigma\sqrt{20}$.** In a random walk, the daily steps are independent, so their variances add. Twenty steps of standard deviation $\sigma$ have standard deviation $\sigma\sqrt{20}$, the "square-root-of-time" rule. E1 therefore asks for a drawdown of about two 20-day standard deviations ($\kappa = 2$). Because the threshold scales with each stock's own $\sigma$, a pure random walk would give *every* stock the same chance of an E1 crash. Any variation in the E1 rate is therefore something a random walk with trailing $\sigma$ does not explain. The time to cross a level like this is a **first-passage time** ([D.2](#d2-crash-events-as-first-passage-times)).
 
 - **E1 asks:** "Did the stock fall much more than its own volatility predicts?"
 - **E2 asks:** "Did the stock lose 30%?" That is closer to an investor's loss, but partly mechanical: volatile stocks reach 30% more easily.
@@ -167,6 +189,12 @@ E2b, E3        : 50% drop; liquidity death (5-bar dollar volume < $50k) - sensit
 ### 3.3 Censoring
 
 A landmark without a crash is censored at min(H, bars left in the series). Survivors followed for all 20 bars count as survivors at 20, not as censored. The IPCW weights come from a Kaplan-Meier estimate of the censoring distribution on the training set.
+
+In symbols, landmark $i$ has a latent crash time $T_i^*$ and a censoring time $C_i$ (the bars left in its series). We observe
+
+$$T_i = \min(T_i^*, C_i, 20), \qquad \delta_i = \mathbb{1}\{T_i^* \le \min(C_i, 20)\},$$
+
+and the censoring survival function $G(k) = P(C > k)$ is estimated by Kaplan-Meier with the roles of event and censoring swapped. IPCW assumes that censoring is independent of the crash time given the covariates. Delistings could break that assumption, which is why the dead-series sensitivity (E3) exists (§8).
 
 ---
 
@@ -181,7 +209,7 @@ Seven design questions were open after the draft specification. Each was settled
 | **P3** | Primary event: E1 or E2? | The event that σ alone ranks *less* well | σ-only Uno's C: E1 0.350, E2 0.674 | **E1 primary, κ = 2** |
 | **P4** | Which volatility forecast inside B2? | Lowest Brier, and slope in [0.8, 1.2] | HAR has the lowest Brier, but no option passes the slope band | **HAR + logistic recalibration** (owner decision on a rule gap, flagged) |
 | **P5** | Train on all landmarks or a subsample? | Densest option using < 50% of RAM and < 30 min | All landmarks: lbfgs 23 s / 5.8 GB; IRLS 380 s / 11.2 GB | **All landmarks, lbfgs** |
-| **P6** | Mid-cap reference threshold | $20M if ≥ 300 eligible stocks on every day | Minimum 344 at $20M | **$20M**, close ≥ $10 |
+| **P6** | Mid-cap reference threshold | \$20M if ≥ 300 eligible stocks on every day | Minimum 344 at \$20M | **\$20M**, close ≥ \$10 |
 | **P7** | Is a 3% round trip realistic? | Keep 3% unless the measured cost differs by more than 2× | Median spread 0.72% + 2 × 0.5% slippage = 1.72% | **3%** (conservative), with 1% and 5% as sensitivity runs |
 
 **P2: event counts** (`results/design/P2_counts.csv`)
@@ -204,6 +232,10 @@ The design effect is in the hundreds: crash rates move month by month with regim
 
 The key discovery is that **E1's C is below 0.5: high-σ stocks have *fewer* volatility-scaled crashes**. This is volatility mean reversion. A high trailing σ overstates the coming σ, so the threshold 2·σ·√20 is too wide for these stocks. A volatility *forecast* is exactly what should correct this, which is why B2 uses one.
 
+> **Background: concordance and volatility mean reversion.** A **concordance index (C)** measures ranking alone: of all pairs where one landmark crashes before the other, it is the share where the model gave the earlier crasher the higher risk. A value of 0.5 is a coin toss, 1 is a perfect ranking, and *below* 0.5 means the ranking is systematically backwards. **Uno's C** reweights the pairs by $1/\hat G^2$ so that censoring does not distort the result ([D.7](#d7-evaluation-metrics)).
+>
+> **Mean reversion** is a well-documented property of volatility: unusually high volatility tends to fall back toward its long-run level, and unusually low volatility tends to rise. A stock with a high trailing σ will therefore, on average, move *less* than σ over the next 20 days, so a threshold of $2\sigma\sqrt{20}$ is harder to reach. For calm stocks the opposite holds. A good forecast $\hat\sigma$ predicts this pull back to the mean.
+
 **P4: choosing the forecast inside B2** (walk-forward 2018–22, E1)
 
 | Option | Mean IPCW Brier at 20 | Calibration slope | Mean predicted / observed |
@@ -212,6 +244,8 @@ The key discovery is that **E1's C is below 0.5: high-σ stocks have *fewer* vol
 | (b) EWMA (λ = 0.94) | 0.09537 | 0.08 | 6.2% / 10.3% |
 | **(c) pooled HAR** | **0.09158** | 0.14 | 8.6% / 10.3% |
 | (d) HAR + liquidity | 0.09159 | 0.14 | 8.4% / 10.3% |
+
+*Options: (a) the trailing 60-day σ; (b) the RiskMetrics exponentially weighted variance $\hat\sigma_t^2 = \lambda \hat\sigma_{t-1}^2 + (1-\lambda) r_t^2$; (c) the HAR regression of §5.2; (d) HAR plus log price and log dollar volume. A calibration slope near 1 means the predicted probabilities are spread out by the right amount ([D.7](#d7-evaluation-metrics)).*
 
 No option produced calibrated probabilities. The random walk's P(E1) moves steeply with σ_t / σ̂, while the observed rate hardly does. The rule had no branch for this outcome. The owner chose **HAR + per-k logistic recalibration**, a volatility-only model with two calibration parameters. That makes B2 a *strong* bar, and the raw B2 is always reported next to it. This decision was taken after seeing the numbers, and it is flagged throughout.
 
@@ -229,6 +263,8 @@ All features are computed per series on full history, **using only data up to th
 | TA-Lib (4) | `adx_14`, `mfi_14`, `bb_width_20_2`, `macd_hist_12_26_9_over_atr_14` |
 | Volatility dynamics (3) | `sigma_10_over_60`, `jump_count_60`, `max_abs_ret_z_20` |
 
+> **Background: a few of the features.** The `_z` returns are scaled by volatility: $\texttt{ret\_20\_z} = \log(C_t/C_{t-20}) / (\sigma_t\sqrt{20})$, so a value of 2 is a "two-sigma" move for that stock. The **close location value** is $\text{clv} = \bigl((C - L) - (H - C)\bigr) / (H - L)$, which runs from −1 (close at the low) to +1 (close at the high). **Bollinger width** is the width of the band of ±2 rolling standard deviations around the 20-day mean, relative to that mean: a measure of the recent range. **ADX** (trend strength), **MFI** (a volume-weighted RSI) and the **MACD histogram** (the gap between fast and slow moving averages, here divided by the average true range) are standard technical indicators. `sigma_10_over_60` above 1 means volatility is rising.
+
 ### 5.2 The modelling ladder
 
 | Level | Model | Role |
@@ -242,9 +278,39 @@ All features are computed per series on full history, **using only data up to th
 | 3–4 | Random survival forest, DeepSurv, WTTE-RNN | Comparison only (Phase 7, deferred) |
 | Extension | Gradient-boosted discrete-time hazard (XGBoost, GPU), §9 | Descriptive; Test B confirms |
 
-**How B2 works.** A pooled HAR model regresses log realized variance over the next 20 bars on the log realized variance over the past 1, 5 and 22 bars (with a smearing retransform), giving σ̂. A Monte-Carlo table gives the probability that a driftless random walk with daily step σ̂ crosses the crash threshold by bar k. A logistic recalibration, logit P = a_k + b_k · logit p, is refitted on every training set. No feature other than the volatility forecast enters B2.
+**How B2 works.** B2 has three steps, and none of them uses a feature other than the volatility forecast.
 
-**The level-2 models.** Preprocessing is fitted on the training set: winsorizing at 1% / 99%, median imputation with missing flags, then standardizing. A Schoenfeld test rejected proportional hazards for both events (13 and 14 of 22 covariates at α = 0.05/22), so by the pre-registered rule the Cox model is **stratified by σ tercile**. The discrete-time hazard models logit h(k | x) = η(x) + γ(k), with cubic splines for k and for 5 features chosen in advance (σ, the σ ratio, 20-day return, drawdown, dollar volume). It is fitted on all 6.8M person-day rows with lbfgs (P5).
+1. **Forecast the volatility (HAR).** A pooled HAR model regresses log realized variance over the next 20 bars on the log realized variance over the past 1, 5 and 22 bars:
+
+   $$\log RV_{t+1:t+20} = \beta_0 + \beta_1 \log RV_t^{(1)} + \beta_2 \log RV_t^{(5)} + \beta_3 \log RV_t^{(22)} + \varepsilon_t, \qquad RV^{(m)}_t = \frac{1}{m}\sum_{j=0}^{m-1} r_{t-j}^2.$$
+
+   The forecast is $\hat\sigma_t^2 = e^{\hat y_t} \cdot \overline{e^{\hat\varepsilon}}$. The second factor, the *smearing* correction, is needed because $E[e^{y}] \ne e^{E[y]}$.
+
+2. **Random-walk crash probability.** A Monte-Carlo table gives the probability that a driftless random walk with daily step σ̂ crosses the crash threshold by bar k:
+
+   $$p_k(z) = P\Bigl(\min_{j \le k}\bigl(W_j - \max_{i<j} W_i\bigr) \le -z\Bigr), \qquad W_j = Z_1 + \dots + Z_j,\; Z_i \sim N(0,1), \qquad z = \frac{b}{\hat\sigma_t},$$
+
+   where $b$ is the crash depth in log units ($2\sigma_t\sqrt{20}$ for E1, $-\log 0.7$ for E2). Because of the scaling, one table over $(z, k)$ serves every stock and both events.
+
+3. **Recalibrate.** A logistic recalibration per bar k is refitted on every training set:
+
+   $$\operatorname{logit} P_k = a_k + b_k \operatorname{logit} p_k, \qquad \operatorname{logit} p = \log\frac{p}{1-p},$$
+
+   and the result is made non-decreasing in $k$. The two parameters per bar fix the level ($a_k$) and the spread ($b_k$) of the random-walk probabilities. They do not change the ranking.
+
+> **Background: why a random walk is the right null model.** The sibling project found that price *direction* is close to unpredictable. The natural null hypothesis for crashes is then "a driftless random walk whose step size is the best available volatility forecast": all crash risk comes from how much a stock moves, none from where it is heading. The **HAR** model (Corsi, 2009) is a simple and very strong volatility forecaster. It mixes daily, weekly and monthly components, which approximates the long memory of volatility with three linear terms. Beating B2 means finding information about crashes that is *not* already in the volatility forecast. Details in [D.2](#d2-crash-events-as-first-passage-times)–[D.4](#d4-recalibration).
+
+**The level-2 models.** Preprocessing is fitted on the training set: winsorizing at 1% / 99%, median imputation with missing flags, then standardizing. A Schoenfeld test rejected proportional hazards for both events (13 and 14 of 22 covariates at α = 0.05/22), so by the pre-registered rule the Cox model is **stratified by σ tercile**. The discrete-time hazard models
+
+$$\operatorname{logit} h(k \mid x) = \gamma(k) + \eta(x), \qquad \eta(x) = \sum_{j \in \text{linear}} \beta_j x_j + \sum_{j \in \text{spline}} f_j(x_j),$$
+
+with cubic splines for $\gamma(k)$ and for the $f_j$ of 5 features chosen in advance (σ, the σ ratio, 20-day return, drawdown, dollar volume). It is fitted on all 6.8M person-day rows with lbfgs (P5).
+
+> **Background: the two interpretable models.**
+>
+> - **Cox proportional hazards** (Cox, 1972): $h(t \mid x) = h_{0,s}(t)\, e^{\beta^\top x}$. A baseline hazard $h_{0,s}(t)$, left unspecified and separate for each σ tercile $s$, is multiplied by a risk factor. $e^{\beta_j}$ is the **hazard ratio**: a hazard ratio of 1.2 per SD means a one-SD-higher feature raises the daily crash hazard by 20%, at every bar. That "at every bar" is the *proportional hazards* (PH) assumption. **Schoenfeld residuals** test it: if a covariate's effect changes over $k$, its residuals trend with time. Stratifying by σ tercile drops the PH assumption for σ, the covariate that violates it most, by giving each tercile its own baseline. **Efron's method** handles the many landmarks that crash on the same bar (ties).
+> - **Discrete-time hazard:** each landmark becomes one row per bar it is at risk ("person-period" rows), with outcome 1 on the crash bar and 0 before it. An ordinary logistic regression on these rows *is* the survival model: its likelihood is exactly the discrete-time survival likelihood. $\gamma(k)$ plays the role of the baseline hazard. The model does not need PH on the hazard scale.
+> - **Preprocessing:** *winsorizing* clips each feature to its training 1st and 99th percentiles, so a few bad prints cannot dominate a linear model. *Splines* (piecewise cubic polynomials joined smoothly at knots) let a feature's effect bend without making the model a black box. See [D.5](#d5-cox-proportional-hazards) and [D.6](#d6-discrete-time-hazard).
 
 ### 5.3 Evaluation
 
@@ -255,7 +321,26 @@ All features are computed per series on full history, **using only data up to th
 | Uno's C at τ = 20; cumulative/dynamic AUC at k = 5 and 20 | Ranking |
 | Calibration slope and intercept of P(crash by 20) | Required: the overlay uses probabilities |
 
+> **Background: what the metrics measure.** With $\hat F_i = \hat F(20 \mid x_i)$ the predicted crash probability and $y_i = \mathbb{1}\{T_i \le 20, \delta_i = 1\}$:
+>
+> - **IPCW Brier score** (Graf et al., 1999): the mean squared error of the probability, reweighted for censoring,
+>
+>   $$\mathrm{BS}(20) = \frac{1}{n}\sum_i \Bigl[\frac{\mathbb{1}\{T_i \le 20, \delta_i = 1\}}{\hat G(T_i^-)}\,(1 - \hat F_i)^2 + \frac{\mathbb{1}\{T_i \ge 20\}}{\hat G(20)}\,\hat F_i^{\,2}\Bigr].$$
+>
+>   Landmarks censored before 20 contribute 0, and their weight moves to the others through $1/\hat G$. A lower score is better. The Brier score rewards ranking and calibration together.
+> - **Brier skill:** $1 - \mathrm{BS}(\text{model}) / \mathrm{BS}(\text{B0})$, the share of the constant forecast's error that the model removes. Because the Brier score of a constant forecast is about $\bar y(1-\bar y)$, rare events have small Brier scores. The differences in this report are therefore small in absolute value (thousandths) but not necessarily small in relative terms.
+> - **Calibration slope and intercept:** fit $\operatorname{logit} P(y = 1) = \alpha + \beta \operatorname{logit} \hat F$ with IPCW weights. A perfect forecast has $\beta = 1$ and $\alpha = 0$. $\beta < 1$ means the predictions are *too extreme* (high ones too high, low ones too low); $\beta > 1$ means they are *too flat*. The intercept, and the comparison of mean predicted with mean observed, measure the *level*. The decision rule requires $\beta \in [0.8, 1.2]$, because the study is about usable probabilities, not only rankings.
+> - **Cumulative/dynamic AUC at k:** the chance that a landmark that crashed by bar $k$ was ranked riskier than one still crash-free at $k$.
+>
+> Full definitions in [D.7](#d7-evaluation-metrics).
+
 **Confidence intervals.** All CIs come from a **calendar-month block bootstrap** (1,000 replicates), **paired** across models: the same resampled months are used for every model. Paired differences cancel the common month-to-month swings that dominate crash rates.
+
+> **Background: why month blocks, and what "design effect" means.** Landmarks on the same day share a market, and consecutive landmarks of one stock share 19 of their 20 bars. The 100,000+ landmarks are therefore far from independent. The bootstrap resamples whole **calendar months** with replacement and recomputes each statistic, so all within-month dependence stays inside each draw. The **design effect** compares the true variance with the variance independent data would give:
+>
+> $$\mathrm{DEFF} = \frac{\operatorname{Var}_{\text{block}}(\hat\theta)}{\operatorname{Var}_{\text{iid}}(\hat\theta)}, \qquad n_{\text{eff}} = \frac{n}{\mathrm{DEFF}}.$$
+>
+> A design effect of about 600, as P2 found for event counts, means that 100,000 landmarks carry about as much information as 170 independent ones. **Pairing** works because $\operatorname{Var}(A - B) = \operatorname{Var}(A) + \operatorname{Var}(B) - 2\operatorname{Cov}(A, B)$, and two models' errors move together from month to month. See [D.8](#d8-inference-block-bootstrap-pairing-and-design-effect).
 
 **Decision rule (§7.3, fixed before any model).** A model **adds value** if:
 1. its Brier at 20 beats B2 with the **95% CI of the difference entirely below 0**, **and**
@@ -279,6 +364,12 @@ A volatility-adjusted crash probability is only useful if it changes decisions. 
 
 - **Primary comparison:** exclusion by the selected **E1** model.
 - **Secondary comparison:** exclusion by the **E2** model, added after validation and before Test A, labelled as such.
+
+> **Background: the overlay metrics.**
+>
+> - **Inverse-volatility weights:** within each day, $w_i = (1/\hat\sigma_i) / \sum_j (1/\hat\sigma_j)$. Each name then contributes roughly the same amount of risk, so the most volatile names get the smallest positions.
+> - **CVaR 5%** (conditional value at risk, or expected shortfall): with trades sorted from worst to best, $\mathrm{CVaR}_{5\%} = E[R \mid R \le q_{5\%}]$, the average of the worst 5% of (weighted) trade returns. Unlike the 5% quantile (VaR), it measures *how bad* the tail is, not just where it starts. A higher (less negative) CVaR is better, so a positive Δ CVaR is an improvement.
+> - **Max drawdown** of the 20-sleeve book: the book holds 20 staggered sleeves, each opened on one day and held 20 bars, so on any day it is fully invested. The max drawdown is the largest fall of its value from a previous high, $\max_t \bigl(1 - V_t / \max_{s \le t} V_s\bigr)$. See [D.9](#d9-overlay-metrics).
 
 ### 5.5 Run discipline and logs
 
@@ -348,6 +439,8 @@ Rates swing strongly between years. The E2 rate rose from 9–10% (2016–17) to
 *Figure 6. Reliability of the baselines on the development walk-forward: mean predicted vs IPCW-observed probability, by decile. Raw B2 is badly over-dispersed for E1; recalibration fixes the slope.*
 
 **Power.** The paired Brier difference has a month-block design effect of 60–150. A 6-month Test B can therefore resolve only differences of roughly 0.0007 or more for E1, and 0.0015–0.0036 or more for E2.
+
+> **Background: where the power numbers come from.** With month blocks, the standard error of a paired difference shrinks roughly like $1/\sqrt{\text{number of months}}$, not $1/\sqrt{\text{number of landmarks}}$. The Test B standard error is the standard deviation of the *monthly mean* paired difference on development, divided by $\sqrt{6}$ for 6 months of Test B: $\mathrm{SE}_{B} = \mathrm{sd}(\bar d_{\text{month}}) / \sqrt{6}$. A difference is resolvable when it is about 2 standard errors from 0 (a 95% CI that excludes 0). See [D.8](#d8-inference-block-bootstrap-pairing-and-design-effect).
 
 ### 6.3 Interpretable models: development and the validation decision (Phase 6)
 
@@ -448,6 +541,8 @@ This model was pre-registered (§9) **after** Phase 6, Phase 8 and Test A had be
 - **Fitting:** fitted on development only, as a 3-seed ensemble.
 - **Reproduction check:** B2 and level 2 reproduce the main project's numbers exactly (≤ 1.1e-13).
 
+> **Background: gradient boosting and SHAP.** The extension keeps the discrete-time hazard's structure, with one person-period row per landmark per bar and a logistic link. It replaces the additive $\eta(x)$ with a sum of many small regression trees, $\operatorname{logit} h(k \mid x) = \sum_{m=1}^{M} \nu\, f_m(x, k)$. Each new tree is fitted to the gradient of the log-loss of the current ensemble, so it corrects what the previous trees got wrong (Friedman, 2001; XGBoost, Chen & Guestrin, 2016). A depth-3 tree splits on up to three variables along each path, so the model can learn **interactions** (e.g. "high relative volume matters only when σ is rising") that the additive and proportional-hazards forms cannot express. **SHAP values** (Lundberg & Lee, 2017) split one prediction into additive contributions, $f(x) = \phi_0 + \sum_j \phi_j(x)$, using Shapley values from cooperative game theory: each feature's average marginal contribution over all orders in which features could be added. Their mean absolute value ranks the features by importance. See [D.10](#d10-gradient-boosting-and-shap).
+
 | | Δ Brier vs level 2 | Δ vs B2 | Uno's C: XGBoost / level 2 | Slope |
 |---|---|---|---|---|
 | E1 validation | −0.00076 [−0.00112, −0.00038] | −0.00164 [−0.00258, −0.00083] | 0.671 / 0.648 | 0.88 |
@@ -541,17 +636,36 @@ That is the cost of the strict no-refit protocol, accepted before Test A. A pre-
 
 ### A. Glossary
 
-| Term | Meaning |
-|---|---|
-| Landmark | A stock-day from which the next 20 bars are followed; features are fixed at its close |
-| IPCW Brier score | Mean squared error of the predicted P(crash by k), with censored landmarks handled by inverse-probability-of-censoring weights |
-| Brier skill | 1 − Brier(model) / Brier(B0): the share of the base-rate forecast's error removed |
-| Uno's C | Censoring-robust concordance index: the probability that a riskier-ranked landmark crashes first (0.5 = no ranking) |
-| Calibration slope | Slope of the logistic regression of outcomes on the logit of predictions; 1 = right spread, below 1 = too spread out |
-| CVaR 5% | Mean return of the worst 5% of trades |
-| HAR | Heterogeneous autoregressive volatility model (1-, 5-, 22-day components) |
-| Month-block bootstrap | Resampling whole calendar months, to respect dependence between overlapping landmarks |
-| SHAP | Additive attribution of a tree model's prediction to its inputs |
+| Term | Meaning | More |
+|---|---|---|
+| Landmark | A stock-day from which the next 20 bars are followed; features are fixed at its close | [D.1](#d1-survival-analysis-basics) |
+| Survival function S(k) | P(no crash through bar k); its complement F(k) = 1 − S(k) is the crash probability | [D.1](#d1-survival-analysis-basics) |
+| Hazard h(k) | P(crash on bar k, given no crash before k) | [D.1](#d1-survival-analysis-basics) |
+| Censoring | Follow-up ends before a crash or the horizon (series end); only "T > last bar seen" is known | [D.1](#d1-survival-analysis-basics) |
+| Kaplan-Meier | Non-parametric estimate of S(k): the product over bars of (1 − crashes / landmarks at risk) | [D.1](#d1-survival-analysis-basics) |
+| First passage | The first time a process crosses a level; E1 and E2 are first passages of the drawdown | [D.2](#d2-crash-events-as-first-passage-times) |
+| HAR | Heterogeneous autoregressive volatility model (1-, 5-, 22-day components) | [D.3](#d3-volatility-forecasts) |
+| Smearing | Duan's correction when converting a log-scale forecast back to levels: multiply by the mean of exp(residual) | [D.3](#d3-volatility-forecasts) |
+| Recalibration | Logistic map logit P = a + b · logit p, fitted on training, that fixes a model's level and spread | [D.4](#d4-recalibration) |
+| Proportional hazards | Assumption that a covariate multiplies the hazard by the same factor at every bar | [D.5](#d5-cox-proportional-hazards) |
+| Hazard ratio | exp(β): the factor by which a 1-unit (here 1-SD) change multiplies the hazard | [D.5](#d5-cox-proportional-hazards) |
+| Schoenfeld residuals | Per-event residuals of a Cox model; a trend over time signals a PH violation | [D.5](#d5-cox-proportional-hazards) |
+| Stratification | Separate baseline hazards per group (here σ terciles), with shared coefficients | [D.5](#d5-cox-proportional-hazards) |
+| Person-period data | One row per landmark per bar at risk; a logistic fit on it is a discrete-time hazard model | [D.6](#d6-discrete-time-hazard) |
+| Winsorizing | Clipping a feature to fixed percentiles (here the training 1% and 99%) | [D.6](#d6-discrete-time-hazard) |
+| Spline | Piecewise polynomial joined smoothly at knots; lets an effect be non-linear | [D.6](#d6-discrete-time-hazard) |
+| IPCW Brier score | Mean squared error of the predicted P(crash by k), with censored landmarks handled by inverse-probability-of-censoring weights | [D.7](#d7-evaluation-metrics) |
+| Brier skill | 1 − Brier(model) / Brier(B0): the share of the base-rate forecast's error removed | [D.7](#d7-evaluation-metrics) |
+| Uno's C | Censoring-robust concordance index: the probability that a riskier-ranked landmark crashes first (0.5 = no ranking) | [D.7](#d7-evaluation-metrics) |
+| Calibration slope | Slope of the logistic regression of outcomes on the logit of predictions; 1 = right spread, below 1 = too spread out | [D.7](#d7-evaluation-metrics) |
+| Calibration intercept | The level part of that fit: whether predictions are too high or too low on average | [D.7](#d7-evaluation-metrics) |
+| Month-block bootstrap | Resampling whole calendar months, to respect dependence between overlapping landmarks | [D.8](#d8-inference-block-bootstrap-pairing-and-design-effect) |
+| Design effect | Variance under the real dependence ÷ variance if observations were independent | [D.8](#d8-inference-block-bootstrap-pairing-and-design-effect) |
+| Effective sample size | n ÷ design effect: the number of independent observations the data is worth | [D.8](#d8-inference-block-bootstrap-pairing-and-design-effect) |
+| CVaR 5% | Mean return of the worst 5% of trades | [D.9](#d9-overlay-metrics) |
+| Inverse-volatility weighting | Position size proportional to 1/σ̂, so names contribute similar risk | [D.9](#d9-overlay-metrics) |
+| Gradient boosting | An ensemble of small trees, each fitted to the errors (gradients) of the ones before | [D.10](#d10-gradient-boosting-and-shap) |
+| SHAP | Additive attribution of a tree model's prediction to its inputs | [D.10](#d10-gradient-boosting-and-shap) |
 
 ### B. Reproducibility
 
@@ -583,3 +697,158 @@ That is the cost of the strict no-refit protocol, accepted before Test A. A pre-
 | `results/test_a/` | Test A survival and overlay (Figure 9; Figure 11, right) |
 | `results/report/` | Figures built for this report from the committed tables (Figures 1, 2, 7, 8, 10, 12, 13) |
 | `xgb/results/` | The extension's tuning, development, validation and Test A results, and the model manifest |
+
+### D. Methods and theory
+
+This appendix states the theory behind each method in a few paragraphs, gives the equations, and says how the study implements them. Notation: landmark $i$, bars $k = 1, \dots, H$ with $H = 20$, observed time $T_i$, event indicator $\delta_i$, covariates $x_i$ fixed at the landmark's close.
+
+#### D.1 Survival analysis basics
+
+**Functions.** For a discrete event time $T \in \{1, 2, \dots\}$:
+
+$$h(k) = P(T = k \mid T \ge k), \qquad S(k) = P(T > k) = \prod_{j=1}^{k}\bigl(1 - h(j)\bigr), \qquad F(k) = 1 - S(k).$$
+
+The hazard is the natural scale for modelling: it is a conditional probability for a single bar, and the survival curve follows from it.
+
+**Censoring.** The study has *right censoring* only: a landmark is followed until its series ends, a crash happens, or 20 bars pass. Survival methods are unbiased under *independent* (non-informative) censoring: given the covariates, the stocks that leave the sample have the same crash hazard as those that stay. Delisting could violate this, because failing firms delist, which is why the E3 / dead-series sensitivity exists.
+
+**Kaplan-Meier.** With $d_j$ crashes on bar $j$ and $n_j$ landmarks still at risk at the start of bar $j$:
+
+$$\hat S(k) = \prod_{j \le k}\Bigl(1 - \frac{d_j}{n_j}\Bigr).$$
+
+A censored landmark counts in $n_j$ for every bar it was observed, then drops out, so it contributes information without being counted as a survivor or a crash. Swapping the roles of events and censorings gives $\hat G(k)$, the probability of still being observed after bar $k$. In `evaluate.py` (`censoring_km`), events on a bar are counted before censorings on the same bar, and survivors at $H$ are not censorings.
+
+**Landmarking** (van Houwelingen, 2007). Instead of one follow-up per stock with time-varying covariates, a new follow-up starts at every landmark, using only $x_t$. Predictions are then *conditional on being in the universe at t*, which is what a user at t needs. The landmarks overlap heavily, so inference must account for the dependence ([D.8](#d8-inference-block-bootstrap-pairing-and-design-effect)).
+
+#### D.2 Crash events as first-passage times
+
+Let $c_s = \log C_s$ and $\ell_s = \log L_s$. E1 and E2 are both of the form "the first bar on which the low falls at least $b$ log units below the highest close seen since t":
+
+$$T = \min\Bigl\{k : \ell_{t+k} - \max_{0 \le j < k} c_{t+j} \le -b\Bigr\}, \qquad b_{E1} = \kappa\,\sigma_t\sqrt{H}, \quad b_{E2} = -\log 0.70 \approx 0.357.$$
+
+The definition is a **first-passage time** of the drawdown process. Under the B2 null model, log closes follow a driftless random walk $c_{t+k} = c_t + \hat\sigma_t \sum_{i \le k} Z_i$. Dividing by $\hat\sigma_t$ gives a unit random walk $W$. The crash probability then depends only on $z = b / \hat\sigma_t$ and $k$:
+
+$$p_k(z) = P\Bigl(\min_{j \le k}\bigl(W_j - \max_{0 \le i < j} W_i\bigr) \le -z\Bigr).$$
+
+For the simpler question "does $W$ ever fall $z$ below its *starting* point?", the reflection principle gives $P(\min_{j\le k} W_j \le -z) \approx 2\Phi(-z/\sqrt{k})$ for Brownian motion. The drawdown from a running peak happens more often than that, and it has no simple closed form in discrete time. `baselines.py` (`simulate_drawdown_table`) therefore simulates $10^6$ unit paths once and tabulates $p_k(z)$ on a grid $z = 0, 0.01, \dots, 12$. Every stock, threshold and event then needs only a table lookup.
+
+**Why E1 and E2 behave differently.** For E1, $z = \kappa\sigma_t\sqrt{H}/\hat\sigma_t$. If $\hat\sigma_t = \sigma_t$, every landmark has the same $z$ and the same random-walk crash probability. Only the gap between the forecast and the trailing σ creates variation. For E2, $z = 0.357/\hat\sigma_t$ falls as volatility rises, so the random walk makes volatile stocks crash much more often. That is the mechanical part of E2 (P3: σ-only C = 0.674).
+
+#### D.3 Volatility forecasts
+
+Daily log return $r_s = c_s - c_{s-1}$. Realized variance over $m$ bars ending at t: $RV_t^{(m)} = \frac{1}{m}\sum_{j=0}^{m-1} r_{t-j}^2$.
+
+- **Trailing σ:** the sample standard deviation of the 60 returns before t.
+- **EWMA (RiskMetrics):** $\hat\sigma_t^2 = \lambda\hat\sigma_{t-1}^2 + (1-\lambda)r_t^2$ with $\lambda = 0.94$. Recent days get more weight, with an effective memory of about $1/(1-\lambda) \approx 17$ days.
+- **HAR** (Corsi, 2009): an OLS regression of the log forward variance on log past variances at three horizons,
+
+  $$\log RV_{t+1:t+H} = \beta_0 + \beta_d \log RV_t^{(1)} + \beta_w \log RV_t^{(5)} + \beta_m \log RV_t^{(22)} + \varepsilon_t.$$
+
+  The idea is the *heterogeneous market hypothesis*: traders with daily, weekly and monthly horizons each react to volatility at their own scale. The sum of the three components imitates the slow, long-memory decay of volatility autocorrelation, with three linear terms only. Fitting on the log scale keeps forecasts positive and reduces the influence of extreme days. The model is "pooled": one set of coefficients for all stocks, fitted on the training landmarks. When the slopes sum to less than 1, $\beta_d + \beta_w + \beta_m < 1$, the forecast for a high-volatility stock lies below its recent level: this is how the model expresses mean reversion.
+- **Smearing retransform** (Duan, 1983). A log-scale forecast $\hat y$ estimates $E[\log RV]$, but $e^{E[\log RV]} < E[RV]$ (Jensen's inequality). Without assuming normal errors, Duan's estimator multiplies by the mean of the exponentiated residuals: $\hat\sigma_t^2 = e^{\hat y_t}\cdot \frac{1}{n}\sum_i e^{\hat\varepsilon_i}$.
+- **Student-t steps (level 1).** Daily returns have fatter tails than a normal distribution. Level 1 replaces $Z_i \sim N(0,1)$ with $Z_i = t_\nu \sqrt{(\nu-2)/\nu}$, scaled to unit variance so that $\hat\sigma$ keeps its meaning, with $\nu$ fitted to the training `ret_1_z`. Fat tails raise the chance of large single-day drops at the same variance.
+
+#### D.4 Recalibration
+
+A model can rank well but give probabilities that are too high, too low, too extreme or too flat. *Logistic recalibration* (Cox, 1958; Platt scaling in machine learning) fits a two-parameter map on the training set:
+
+$$\operatorname{logit} P_k = a_k + b_k \operatorname{logit} p_k,$$
+
+by IPCW-weighted maximum likelihood, separately for each bar $k$, using the landmarks whose status at $k$ is known. For $b_k > 0$ the map is increasing, so the ranking at each $k$ does not change, and Uno's C and the AUC stay essentially those of raw B2. The recalibrated curve is then made non-decreasing in $k$ with a running maximum, because a cumulative probability cannot fall. $b_k < 1$ shrinks over-dispersed raw probabilities toward the mean; raw B2 for E1 needed exactly this (raw slope 0.14).
+
+#### D.5 Cox proportional hazards
+
+**Model.** $h(t \mid x) = h_0(t)\exp(\beta^\top x)$. The baseline hazard $h_0$ is left unspecified, and the covariates shift it multiplicatively. $\exp(\beta_j)$ is the hazard ratio for a one-unit increase in $x_j$; features are standardized, so here one unit is one training SD.
+
+**Estimation by partial likelihood** (Cox, 1972). At each event time, the probability that the landmark that crashed was the one to crash, among those at risk $R(T_i)$:
+
+$$L(\beta) = \prod_{i:\,\delta_i = 1} \frac{\exp(\beta^\top x_i)}{\sum_{j \in R(T_i)} \exp(\beta^\top x_j)}.$$
+
+$h_0$ cancels, so $\beta$ is estimated without modelling it; $h_0$ is then recovered by the Breslow estimator to produce $S(k \mid x)$. Daily bars create many ties (many landmarks crash on the same bar). **Efron's approximation** (1977) averages over the possible orderings within a tie, which is more accurate than Breslow's for heavy ties.
+
+**Proportional hazards and Schoenfeld residuals.** The model assumes $h(t\mid x_1)/h(t\mid x_2)$ is constant in $t$. For each event, the *Schoenfeld residual* of covariate $j$ is the event's $x_j$ minus the risk-weighted mean of $x_j$ over the risk set. Under PH, the scaled residuals have no trend in time. Grambsch & Therneau (1994) test the correlation between the residuals and (the rank of) time. With 22 covariates the threshold is Bonferroni-corrected, $\alpha = 0.05/22$, so that the chance of *any* false rejection stays near 5%.
+
+**Stratification.** If PH fails, each stratum $s$ gets its own baseline, $h(t \mid x, s) = h_{0,s}(t)\exp(\beta^\top x)$, with shared $\beta$. The partial likelihood becomes a product over strata. Stratifying by σ tercile, with edges from training, absorbs the strongest non-proportional effect without estimating a separate model per tercile.
+
+#### D.6 Discrete-time hazard
+
+**Person-period expansion.** A landmark observed for $T_i$ bars becomes $T_i$ rows $(i, k)$, $k = 1..T_i$, with outcome $y_{ik} = 1$ only on a crash bar. The likelihood of the discrete-time survival model factors as
+
+$$L = \prod_i \Bigl[\prod_{k < T_i}\bigl(1 - h(k\mid x_i)\bigr)\Bigr] h(T_i\mid x_i)^{\delta_i}\bigl(1 - h(T_i\mid x_i)\bigr)^{1-\delta_i} = \prod_{i,k} h(k \mid x_i)^{y_{ik}}\bigl(1 - h(k\mid x_i)\bigr)^{1-y_{ik}},$$
+
+which is exactly a Bernoulli likelihood over the rows (Allison, 1982). Any binary classifier with a logistic link fitted to these rows is therefore a valid survival model, and censoring needs no special treatment: a censored landmark simply has no row with $y = 1$.
+
+**Specification.** $\operatorname{logit} h(k\mid x) = \gamma(k) + \eta(x)$, where $\gamma$ is a cubic B-spline in $k$ (5 knots), and $\eta$ has cubic B-splines with 3 quantile knots for 5 features fixed a priori, plus linear terms for the other 17. The model is unpenalized and fitted with lbfgs on about 6.8M rows. The additive logit form makes the odds ratio of a feature constant across bars. That is close to PH for rare events, but not the same assumption.
+
+**Splines.** A cubic B-spline basis divides a variable's range at knots and fits a cubic polynomial in each piece, joined with continuous first and second derivatives. The effect of $x_j$ then becomes a smooth curve $f_j(x_j)$, estimated with a few coefficients and still easy to plot and interpret.
+
+**Preprocessing.** Winsorize at the training 1% / 99%, impute missing values with the training median plus a 0/1 "was missing" flag, and standardize to mean 0 and SD 1. Every step is fitted on the training set only, so no information from the evaluation period leaks in.
+
+#### D.7 Evaluation metrics
+
+Let $\hat F_i(k)$ be the predicted P(crash by k) and $\hat G$ the training censoring curve.
+
+**IPCW Brier score** (Graf et al., 1999; Gerds & Schumacher, 2006):
+
+$$\mathrm{BS}(k) = \frac{1}{n}\sum_{i=1}^{n}\Bigl[\underbrace{\frac{\mathbb{1}\{T_i \le k,\ \delta_i = 1\}}{\hat G(T_i^-)}\bigl(1 - \hat F_i(k)\bigr)^2}_{\text{crashed by } k} + \underbrace{\frac{\mathbb{1}\{T_i > k\}}{\hat G(k)}\hat F_i(k)^2}_{\text{still alive at } k}\Bigr].$$
+
+At $k = H$, survivors followed through all 20 bars count as alive. Landmarks censored before $k$ get weight 0. Under independent censoring, the weights make $\mathrm{BS}(k)$ an unbiased estimate of $E[(\mathbb{1}\{T \le k\} - \hat F(k))^2]$. The Brier score is a *proper scoring rule*: it is minimized in expectation by the true probabilities, so it cannot be gamed by shading forecasts. It decomposes into calibration and discrimination (refinement) parts, so it rewards both. The **integrated Brier score** is the mean of $\mathrm{BS}(k)$ over $k = 1..20$. **Brier skill** is $1 - \mathrm{BS}/\mathrm{BS}_{B0}$.
+
+**Uno's C** (Uno et al., 2011), with risk score $\eta_i$ (here $\hat F_i(20)$):
+
+$$C_\tau = \frac{\sum_{i}\sum_{j}\delta_i\,\hat G(T_i^-)^{-2}\,\mathbb{1}\{T_i < T_j,\ T_i \le \tau\}\,\mathbb{1}\{\eta_i > \eta_j\}}{\sum_{i}\sum_{j}\delta_i\,\hat G(T_i^-)^{-2}\,\mathbb{1}\{T_i < T_j,\ T_i \le \tau\}},$$
+
+with ties in $\eta$ counted ½. Harrell's original C uses no weights, and its value then depends on the censoring pattern. The $\hat G^{-2}$ weights (one factor for each member of the pair) remove that dependence.
+
+**Cumulative/dynamic AUC at k:** cases are landmarks with a crash by $k$ (weight $1/\hat G(T_i)$), controls are those still crash-free at $k$. It is the weighted probability that a case outranks a control.
+
+**Calibration.** On landmarks with known status at 20, fit the IPCW-weighted logistic regression $\operatorname{logit}P(y_i = 1) = \alpha + \beta\operatorname{logit}\hat F_i(20)$. Then $\beta$ is the **calibration slope** (1 is ideal; < 1 too extreme, > 1 too flat) and $\alpha$ the intercept. The reliability plots show the same information non-parametrically: mean predicted vs IPCW-observed rate, by decile of prediction.
+
+#### D.8 Inference: block bootstrap, pairing and design effect
+
+**Month-block bootstrap.** Draw $M$ calendar months with replacement from the $M$ months in the sample. Each landmark gets a weight equal to the number of times its month was drawn, and every metric is recomputed with those weights (`evaluate.py`, `block_bootstrap`). Repeat 1,000 times and take the 2.5% and 97.5% percentiles. Resampling whole blocks keeps the within-month dependence intact: shared market shocks, and overlapping 20-bar windows. Calendar months are long compared with the 20-bar window, so most of the dependence lies within blocks. The method assumes that months are roughly independent of each other.
+
+**Pairing.** For the difference $\Delta = \mathrm{BS}_A - \mathrm{BS}_B$, the same weights are used for both models in every replicate. Since $\operatorname{Var}(\Delta) = \operatorname{Var}(\mathrm{BS}_A) + \operatorname{Var}(\mathrm{BS}_B) - 2\operatorname{Cov}$, and both models do badly in the same turbulent months, the covariance is large and the CI of the *difference* is much narrower than the CIs of the two scores.
+
+**Design effect** (Kish, 1965): $\mathrm{DEFF} = \operatorname{Var}_{\text{block}}/\operatorname{Var}_{\text{iid}}$, with effective sample size $n/\mathrm{DEFF}$. For equal clusters, $\mathrm{DEFF} \approx 1 + (m - 1)\rho$, with $m$ observations per cluster and intra-cluster correlation $\rho$. With thousands of landmarks per month, even a small $\rho$ gives a design effect in the hundreds. That is why precision depends on the number of months, and why a 6-month Test B has limited power.
+
+**Multiplicity and pre-registration.** With many models, events and overlay variants, some comparisons will look significant by chance. The study controls this by making decisions *only* on comparisons written down before the data were seen (one selected model per event, one overlay rule), and by labelling everything else descriptive.
+
+#### D.9 Overlay metrics
+
+- **Trade return:** buy at the open of t+1, sell at the close of t+20 (or the last close if the series ends first), minus a round-trip cost $c$: $R_i = C_{t+20}/O_{t+1} - 1 - c$.
+- **Weights:** R0 equal weight within the day; R1 $w_i \propto 1/\hat\sigma_i$. R2 and R3 first remove the day's top decile of predicted risk, then apply the R0 or R1 weights.
+- **CVaR 5%:** sort the trades by return. CVaR is the weighted mean of the trades in the worst 5% of total weight, with the boundary trade counted fractionally. It is a *coherent* risk measure (Artzner et al., 1999; Rockafellar & Uryasev, 2000): unlike VaR, it accounts for the size of the losses beyond the quantile, and it rewards diversification.
+- **Daily book and max drawdown:** the capital is split into 20 sleeves. On each day, one sleeve reinvests its whole value in that day's trades (weights summing to 1) and holds them for 20 bars, so the 20 sleeves are staggered by one day. The book value $V_t$ is the sum of the sleeves. $\mathrm{MDD} = \max_t\bigl(1 - V_t/\max_{s\le t}V_s\bigr)$.
+- **Why inverse volatility reduces tail loss:** a position's loss scales roughly with $w_i\sigma_i$. Equalizing $w_i\sigma_i$ stops the most volatile names from dominating the worst outcomes, without any forecast of direction.
+
+#### D.10 Gradient boosting and SHAP
+
+**Boosting** (Friedman, 2001). The model is built as an additive sum $F_M(x) = \sum_{m=1}^{M}\nu f_m(x)$ of shallow trees. At each round, the new tree $f_m$ is fitted to the negative gradient of the loss at the current model. For the logistic loss, that gradient is $y - \hat p$, the residuals of the predicted probability. The learning rate $\nu$ shrinks each step. XGBoost (Chen & Guestrin, 2016) adds a second-order (Newton) step and regularization of the leaf weights, and runs efficiently on GPUs. On person-period rows with $k$ as an input, $F_M(x, k)$ is the logit of the daily hazard, so the model is still a discrete-time survival model (D.6), only with a flexible $\eta(x, k)$. Depth-3 trees allow up to three-way interactions, including interactions with $k$. That lifts the proportional-odds restriction of level 2. The number of rounds (E1 190, E2 770) was chosen by tuning on development only.
+
+**SHAP** (Lundberg & Lee, 2017). For a prediction $f(x)$, the Shapley value of feature $j$ is its average marginal contribution over all orders in which features could be revealed:
+
+$$\phi_j(x) = \sum_{S \subseteq N\setminus\{j\}} \frac{|S|!\,(|N|-|S|-1)!}{|N|!}\bigl[f_{S\cup\{j\}}(x) - f_S(x)\bigr], \qquad f(x) = \phi_0 + \sum_j \phi_j(x).$$
+
+It is the only attribution that is additive, symmetric and gives zero to features that do not matter. TreeSHAP computes it exactly for trees in polynomial time. Two caveats: correlated features (σ and Bollinger width, say) share credit in ways that depend on the model, and SHAP describes the *model*, not a causal effect.
+
+#### D.11 References
+
+- Allison, P. D. (1982). Discrete-time methods for the analysis of event histories. *Sociological Methodology*.
+- Artzner, P., Delbaen, F., Eber, J.-M., Heath, D. (1999). Coherent measures of risk. *Mathematical Finance*.
+- Chen, T., Guestrin, C. (2016). XGBoost: a scalable tree boosting system. *KDD*.
+- Corsi, F. (2009). A simple approximate long-memory model of realized volatility. *Journal of Financial Econometrics*.
+- Cox, D. R. (1958). Two further applications of a model for binary regression. *Biometrika*.
+- Cox, D. R. (1972). Regression models and life-tables. *Journal of the Royal Statistical Society B*.
+- Duan, N. (1983). Smearing estimate: a nonparametric retransformation method. *Journal of the American Statistical Association*.
+- Efron, B. (1977). The efficiency of Cox's likelihood function for censored data. *Journal of the American Statistical Association*.
+- Friedman, J. H. (2001). Greedy function approximation: a gradient boosting machine. *Annals of Statistics*.
+- Gerds, T. A., Schumacher, M. (2006). Consistent estimation of the expected Brier score in general survival models with right-censored event times. *Biometrical Journal*.
+- Graf, E., Schmoor, C., Sauerbrei, W., Schumacher, M. (1999). Assessment and comparison of prognostic classification schemes for survival data. *Statistics in Medicine*.
+- Grambsch, P. M., Therneau, T. M. (1994). Proportional hazards tests and diagnostics based on weighted residuals. *Biometrika*.
+- Kaplan, E. L., Meier, P. (1958). Nonparametric estimation from incomplete observations. *Journal of the American Statistical Association*.
+- Kish, L. (1965). *Survey Sampling*. Wiley.
+- Lundberg, S. M., Lee, S.-I. (2017). A unified approach to interpreting model predictions. *NeurIPS*.
+- Rockafellar, R. T., Uryasev, S. (2000). Optimization of conditional value-at-risk. *Journal of Risk*.
+- Uno, H., Cai, T., Pencina, M. J., D'Agostino, R. B., Wei, L. J. (2011). On the C-statistics for evaluating overall adequacy of risk prediction procedures with censored survival data. *Statistics in Medicine*.
+- van Houwelingen, H. C. (2007). Dynamic prediction by landmarking in event history analysis. *Scandinavian Journal of Statistics*.

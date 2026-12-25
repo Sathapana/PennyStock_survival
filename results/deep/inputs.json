@@ -1,0 +1,26 @@
+{
+  "commit": "06b24d973bd6067a87dafe7ac513039a54ab9fd3",
+  "definition": "APPROACHES.md section 3.3",
+  "files": {
+    "seq_dev_keys.parquet": {
+      "sha256": "d0a450089b667dc50e7ee48155636367682568aa253533374e96ef1436526d79",
+      "rows": 341776,
+      "megabytes": 3.4
+    },
+    "seq_dev_x.npy": {
+      "sha256": "28510cc549780373a6abc37114a2f574529d3168bfc75123bd0911a54ba445bf",
+      "rows": 341776,
+      "megabytes": 492.2
+    },
+    "seq_val_keys.parquet": {
+      "sha256": "2d8de7f41290cbd7a9deafbe65a9a2951b07e7612842ad6960bb4ca536979d52",
+      "rows": 115203,
+      "megabytes": 1.2
+    },
+    "seq_val_x.npy": {
+      "sha256": "b9ed16b10a50cbb2366931a7175cf534836e6ed4156eb4a076a7f4520cbf6907",
+      "rows": 115203,
+      "megabytes": 165.9
+    }
+  }
+}

@@ -2,7 +2,7 @@
 
 > Progress log so a future session can resume without the original conversation.
 > Specification: `PROJECT.md` · Design experiments: `PROBLEMATICS.md` · Copied data: `PROVENANCE.md`
-> Last updated: 2026-10-24
+> Last updated: 2026-12-26
 
 ## Current State
 
@@ -76,7 +76,16 @@
   3. Write the dated amendment before tuning.
   4. Then tune → develop → validate (once).
 
-  DeepSurv and WTTE-RNN (GPU) have no notebook yet. Phase 7 never changes the H1 selection.
+  Phase 7 never changes the H1 selection.
+
+**In progress (Phase 7 deep learning, 2026-12-26; branch `phase7-deep-learning`):** DeepSurv and WTTE-RNN with PyTorch on a Colab GPU. **No outcome has been seen.**
+- **Protocol:** `APPROACHES.md` §2–§5 unchanged, plus the 2026-12-26 amendment.
+- **Code:** `deep.py` (runner), GPU fixes in `flex.py`, `tests/test_deep.py` (all steps on a synthetic bundle), `notebooks/phase7_deep_colab.ipynb`. Not yet run on a GPU.
+- **Next:**
+  1. Commit and push; run `deep export` locally; commit `results/deep/inputs.json`.
+  2. Set `COMMIT` in the notebook; upload `seq_*` and `bundle_seq.json` to `MyDrive/penny_hazard_flex/`.
+  3. On Colab: probe → tune → develop → validate, each once.
+  4. Copy `MyDrive/penny_deep_results/` into `results/deep/`, run `deep import-trials`, commit, and add the results to `REPORT.md`.
 
 **Done & verified (Phase 6, 2026-10-23):**
 - `models.py`: `Preprocessor` (ported: winsorize 1/99%, median impute + flags, standardize), `CoxFeatures` (lifelines, optional σ-tercile strata), `ph_test` (scaled Schoenfeld vs rank of time), `DiscreteHazard` (person-period, splines for k and 5 fixed features, chunked-Hessian SEs), runners `ph-check`, `develop`, `validate`. Protocol in `PROJECT.md` §6.1 committed before any outcome.
@@ -220,7 +229,7 @@ Each phase has an exit criterion. Do not start a phase before the previous one's
 - [x] Protocol `APPROACHES.md` + code and tests (`410b92b`)
 - [x] Colab forest notebook + ExtraSurvivalTrees option and probe (branch `phase7-rsf-notebook`, `833d667`)
 - [ ] Step 0b probe on a CPU runtime → dated amendment → tune → develop → validate (once)
-- [ ] DeepSurv / WTTE-RNN on a Colab GPU (no notebook yet)
+- [ ] DeepSurv / WTTE-RNN on a Colab GPU (runner, tests and notebook ready on `phase7-deep-learning`; not yet run)
 - **Exit:** compared with level 2 on validation
 
 ### Phase 8 — Risk overlay (validation) ✅

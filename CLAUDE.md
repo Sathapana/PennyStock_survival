@@ -46,6 +46,10 @@ uv run python -m penny_hazard.phase7 compute-check # Phase 7 step 0: timing + pl
 uv run python -m penny_hazard.phase7 tune         # Phase 7 tuning on the 2021-22 inner split (development)
 uv run python -m penny_hazard.phase7 develop      # Phase 7 walk-forward vs B2 and level 2
 uv run python -m penny_hazard.phase7 validate     # Phase 7 validation (RUN ONCE)
+# Phase 7 deep learning (DeepSurv, WTTE-RNN; steps run on Colab with notebooks/phase7_deep_colab.ipynb):
+uv run python -m penny_hazard.deep export        # local: 60-bar sequences for the bundle (once)
+uv run python -m penny_hazard.deep probe         # then tune, develop, validate (each RUN ONCE, on the Colab GPU)
+uv run python -m penny_hazard.deep import-trials # local: append results/deep/trials_log.csv to trials_log.csv (once)
 uv run python -m penny_hazard.report_figures    # figures for FULL_REPORT.md from committed tables -> results/report/
 uv run pytest                                    # all tests
 uv run ruff check . && uv run ruff format .

@@ -3,7 +3,7 @@
 > Methods and protocol for Phase 7, **written before any Phase 7 model is fitted** and committed before the first outcome run.
 > Specification: `PROJECT.md` §6 (levels 3–4) · Level 2 protocol: `PROJECT.md` §6.1 · Decision rule: `PROJECT.md` §7.3
 > Status: **binding; phase deferred** (2026-10-23, see Amendments) — committed 2026-10-23, before any Phase 7 code was written or any Phase 7 model fitted. Changes after this commit are listed below with their date and reason, and only before the step they affect.
-> Last updated: 2026-10-24
+> Last updated: 2026-12-26
 
 ---
 
@@ -334,6 +334,15 @@ Changes after the binding commit (`bb78f0f`), each dated and made before the ste
 - **2026-10-24, §9 location (owner decision, before any fit of the extension; no outcome seen):** the extension does not get its own GitHub repository. It lives on the branch **`PennyStock_survival_xgb`** of this repository, as its own uv project in **`xgb/`**, with its own dependencies, `xgb/trials_log.csv`, `xgb/results/` and tests. `penny_hazard` is the enclosing repository (editable path dependency `..`), so one clone serves Colab. Method, grid, splits and decisions of §9 are unchanged.
 
 - **2026-10-24, §9 merged into `main` (owner decision, after the extension's validate and Test A runs):** the `xgb/` project was merged from the branch `PennyStock_survival_xgb` into `main`. Code, results (trials 1–14 in `xgb/trials_log.csv`) and protocol are unchanged by the merge. **Open TODO:** pre-register the Test B overlay comparison (R3 with the XGBoost E2 exclusion vs R3 with the level-2 E2 exclusion vs R1) before any Test B data exists; see `xgb/README.md`, Conclusion and perspective.
+
+- **2026-12-26, DeepSurv and WTTE-RNN on Colab (owner decision, before any fit of either model that sees an outcome):**
+  1. **What was known.** Validation, Test A and the XGBoost extension (§9) had all been seen when this phase was resumed. The models, inputs, grids, splits, selection rule and the §2.5 rule are **unchanged**. Every result is descriptive, as §1 already states, and neither model goes to Test A or Test B.
+  2. **Scope.** The two neural networks run without the random survival forest, which stays pending on its own branch. Phase 7's exit criterion therefore stays open.
+  3. **Machine.** All steps of both models run on one Colab GPU type (§6.1–§6.3 are replaced for them). A local timing on 4 CPU threads, with nothing scored, gave 0.28–0.80 s per DeepSurv step and 12–32 s per WTTE-RNN epoch on tune-train, up to about 16 h in total if no fit stopped early.
+  4. **Step 0 on Colab** (`probe`) times the largest network of each kind and repeats it with the same seed. §6.3 point 4 applies: a walk-forward with an upper bound above 8 h is skipped.
+  5. **Runner.** `penny_hazard.deep` replaces the command of §6.5. Outputs go to `results/deep/`. Inputs are the Phase 7 bundle (exported at `4177a2c`) plus the §3.3 sequences (`seq_*`, recorded in `results/deep/inputs.json`), all checked by SHA-256.
+  6. **Commit between tuning and evaluation (§5, step 2).** Colab cannot commit, so `chosen.json` is written once to Drive, and the tune step refuses to run again. It is committed with the results.
+  7. **Determinism.** The Efron risk sets use a matrix product instead of `cumsum`, which has no deterministic CUDA version; the values are the same. Checkpoints also store the GPU random state. On a GPU, an operation without a deterministic version warns instead of stopping, and the probe records whether a same-seed repeat is identical.
 
 ## References
 

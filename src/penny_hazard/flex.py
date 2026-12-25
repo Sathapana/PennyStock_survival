@@ -15,6 +15,7 @@ row per input landmark in input row order, non-decreasing in k. Neural fits also
 
 import hashlib
 import json
+import os
 import time as clock
 from pathlib import Path
 
@@ -25,7 +26,11 @@ from penny_hazard.features import BINARY_FEATURES
 from penny_hazard.models import CONTINUOUS, Preprocessor, sigma_terciles
 
 ROOT = Path(__file__).parents[2]
-CHECKPOINTS = ROOT / "data" / "derived" / "flex" / "checkpoints"
+CHECKPOINTS = Path(
+    os.environ.get(
+        "PENNY_CHECKPOINTS", ROOT / "data" / "derived" / "flex" / "checkpoints"
+    )
+)
 
 
 class SimulatedCrash(RuntimeError):
@@ -33,10 +38,14 @@ class SimulatedCrash(RuntimeError):
 
 
 def torch_setup(seed: int):
+    """Seed torch and ask for deterministic kernels. On a GPU an operation without one
+    only warns (APPROACHES.md section 6.4: the run then says so); on the CPU it raises."""
+    # needed by deterministic CUDA matrix products; read when CUDA is first used
+    os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
     import torch
 
     torch.manual_seed(seed)
-    torch.use_deterministic_algorithms(True)
+    torch.use_deterministic_algorithms(True, warn_only=torch.cuda.is_available())
     if torch.cuda.is_available():
         torch.backends.cudnn.deterministic = True
         torch.backends.cudnn.benchmark = False
@@ -50,9 +59,7 @@ def machine_info() -> dict:
 
     cuda = torch.cuda.is_available()
     return {
-        "machine": "colab"
-        if "COLAB_RELEASE_TAG" in __import__("os").environ
-        else "local",
+        "machine": "colab" if "COLAB_RELEASE_TAG" in os.environ else "local",
         "device": torch.cuda.get_device_name(0)
         if cuda
         else platform.processor() or "cpu",
@@ -166,9 +173,12 @@ def efron_nll(eta, index: EfronIndex, tensors: dict | None = None):
     dead = torch.zeros(n_groups, dtype=eta.dtype, device=eta.device).index_add(
         0, t["group_ev"], w[t["event"]]
     )
-    risk = (
-        total.view(index.n_strata, index.horizon).flip(1).cumsum(1).flip(1).reshape(-1)
-    )
+    # at risk in bar k = everyone whose time is >= k. A matrix product, not cumsum:
+    # torch has no deterministic floating-point cumsum on CUDA
+    later = torch.ones(
+        index.horizon, index.horizon, dtype=eta.dtype, device=eta.device
+    ).tril()
+    risk = (total.view(index.n_strata, index.horizon) @ later).reshape(-1)
     denom = risk[t["ev_group"]] - t["ev_frac"] * dead[t["ev_group"]]
     loglik = eta[t["event"]].sum() - (torch.log(denom) + c).sum()
     return -loglik / max(index.n_events, 1)
@@ -458,9 +468,8 @@ class WTTE:
         x, s = self._inputs(train)
         time = torch.as_tensor(train["time"].to_numpy(np.int64))
         event = torch.as_tensor(train["event"].to_numpy(bool))
-        self.net = wtte_net(
-            x.shape[2], self.hidden, self.dropout, float(train["time"].mean())
-        )
+        self.alpha0 = float(train["time"].mean())
+        self.net = wtte_net(x.shape[2], self.hidden, self.dropout, self.alpha0)
         self.net.to(device)
         opt = torch.optim.Adam(self.net.parameters(), lr=self.lr)
         gen = torch.Generator().manual_seed(self.seed)
@@ -486,6 +495,8 @@ class WTTE:
                 opt.load_state_dict(saved["opt"])
                 gen.set_state(saved["gen"])
                 torch.set_rng_state(saved["rng"])
+                if device.type == "cuda" and saved["cuda_rng"] is not None:
+                    torch.cuda.set_rng_state(saved["cuda_rng"])  # dropout on the GPU
                 state = saved["state"]
         start = clock.perf_counter()
         while state["epoch"] < n_epochs:
@@ -518,6 +529,9 @@ class WTTE:
                         "opt": opt.state_dict(),
                         "gen": gen.get_state(),
                         "rng": torch.get_rng_state(),
+                        "cuda_rng": torch.cuda.get_rng_state()
+                        if device.type == "cuda"
+                        else None,
                         "state": state,
                     },
                     path,

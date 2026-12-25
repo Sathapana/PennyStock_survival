@@ -82,8 +82,8 @@
 - **Protocol:** `APPROACHES.md` §2–§5 unchanged, plus the 2026-12-26 amendment.
 - **Code:** `deep.py` (runner), GPU fixes in `flex.py`, `tests/test_deep.py` (all steps on a synthetic bundle), `notebooks/phase7_deep_colab.ipynb`. Not yet run on a GPU.
 - **Next:**
-  1. Commit and push; run `deep export` locally; commit `results/deep/inputs.json`.
-  2. Set `COMMIT` in the notebook; upload `seq_*` and `bundle_seq.json` to `MyDrive/penny_hazard_flex/`.
+  1. ~~Export the sequences~~ done at `06b24d9` (`results/deep/inputs.json`); the notebook is pinned to `1f4fdd7`.
+  2. Upload `seq_*` and `bundle_seq.json` from `data/derived/flex/bundle/` to `MyDrive/penny_hazard_flex/`.
   3. On Colab: probe → tune → develop → validate, each once.
   4. Copy `MyDrive/penny_deep_results/` into `results/deep/`, run `deep import-trials`, commit, and add the results to `REPORT.md`.
 
